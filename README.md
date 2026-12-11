@@ -14,12 +14,47 @@ SQLite database (Turso / libSQL), served by a small Node backend.
 
 ## Local dev
 
+Requires **Node.js 18+**. No database setup needed for local play.
+
 ```sh
+git clone https://github.com/Bhanu-Vanukuri/FRCPrizePicks.git
+cd FRCPrizePicks
 npm install
-npm start          # http://localhost:3000
+npm start          # → http://localhost:3000
 ```
 
-No env vars needed — it creates `./game.db` automatically. That's it.
+With no `.env` file, the server creates a local `./game.db` SQLite file
+automatically and seeds the robot roster on first boot. Open
+http://localhost:3000, register an account — **the first account you
+create becomes the moderator** (see `/mod` in the app). That's it.
+
+To run again later: `npm start` from the repo folder. Delete `game.db`
+to wipe all local accounts and game state.
+
+### Optional: `.env`
+
+Copy `.env.example` to `.env` to customize. Useful vars:
+
+| Var | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | HTTP listen port |
+| `TIME_SCALE` | `1` | Game clock multiplier — `<1` slows all match/selection timers for testing |
+| `MOD_USERNAME` | first account | Username that gets mod on register |
+| `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` | `file:./game.db` | Point at a hosted Turso DB instead of the local file |
+| `DISCORD_WEBHOOK_URL` | off | Discord webhook for event/match/strategy pings |
+| `DISCORD_MENTION` | off | Optional mention prefix, e.g. `@here` |
+| `SITE_URL` | — | Public URL used for links inside Discord notifications |
+
+**Turso caution:** if you point local dev at a Turso DB, use a *separate
+dev database* — never the production one. The server caches all users and
+game state in memory, so two running servers on the same DB will clobber
+each other's writes.
+
+### Test accounts
+
+Moderators can bulk-create test accounts (password `test1234`) and sign
+them up to events from the **Moderator** page — handy for testing full
+events without real players.
 
 ## Production (Turso)
 
