@@ -1,16 +1,22 @@
 # FPP Fantasy
 
-FRC fantasy esports game. Multiplayer — accounts and game state live in a shared
-SQLite database (Turso / libSQL), served by a small Node backend.
+FRC fantasy esports game. Runs fully locally — a small Node backend serves
+`index.html` and a `/api/*` JSON API, with all state in a local SQLite file
+(`game.db`). No external services required.
+
+When you want multiplayer again, point `TURSO_DATABASE_URL` /
+`TURSO_AUTH_TOKEN` at any hosted libSQL-compatible database (Turso, etc.)
+or run the server on a always-on host — the same code works unchanged.
 
 ## Stack
 
 - `server.js` — Node `http` server: serves `index.html`, handles all `/api/*`
   routes, Argon2id password hashing (`hash-wasm`), session cookies
 - `index.html` — the entire game client (single file, no build step)
-- Database — SQLite via `@libsql/client`. Works against a local `file:` DB for
-  dev or a hosted [Turso](https://turso.tech) DB in production. Same code, just
-  different `TURSO_DATABASE_URL`.
+- Database — SQLite via `@libsql/client`. Local `file:./game.db` by default;
+  set `TURSO_DATABASE_URL` to any hosted libSQL-compatible DB (e.g.
+  [Turso](https://turso.tech)) when you want shared state. Same code, just
+  different env vars.
 
 ## Local dev
 
@@ -56,7 +62,10 @@ Moderators can bulk-create test accounts (password `test1234`) and sign
 them up to events from the **Moderator** page — handy for testing full
 events without real players.
 
-## Production (Turso)
+## Hosted database (optional — for multiplayer)
+
+Local play needs nothing here. When you're ready for shared state again, any
+libSQL-compatible hosted DB works — Turso is the easiest:
 
 1. Install the Turso CLI and create a free database:
 
@@ -73,7 +82,7 @@ events without real players.
    turso db tokens create fpp-fantasy   # prints an auth token
    ```
 
-3. Set env vars on your host (Render, Railway, Fly, a VPS, etc.):
+3. Set env vars on your host (a VM, Railway, Fly, etc.):
 
    ```
    TURSO_DATABASE_URL=libsql://fpp-fantasy-<org>.turso.io
@@ -87,10 +96,10 @@ events without real players.
 
 ### Deploying
 
-Any Node host works: connect the repo, set the env vars above, start command
-`npm start`. **Do not use GitHub Pages** — it's static-only and can't run the
-server. Free hosts with ephemeral disks are fine because all state lives in
-Turso, not on the local filesystem.
+Any always-on Node host works: connect the repo, set the env vars above, start
+command `npm start`. **Do not use GitHub Pages** — it's static-only and can't
+run the server. For a single-player/local install you don't need any of this —
+`npm install && npm start` is the whole setup.
 
 ## Accounts & security
 
@@ -112,8 +121,8 @@ See `.env.example`. Summary:
 | `PORT` | `3000` | HTTP listen port |
 | `TIME_SCALE` | `1` | Game clock multiplier (testing) |
 | `MOD_USERNAME` | first account | Username granted mod on register |
-| `TURSO_DATABASE_URL` | `file:./game.db` | `libsql://...` for Turso, `file:` for local |
-| `TURSO_AUTH_TOKEN` | — | Turso auth token (not needed for `file:`) |
+| `TURSO_DATABASE_URL` | `file:./game.db` | Optional hosted DB URL (`libsql://...`) — unset = local file |
+| `TURSO_AUTH_TOKEN` | — | Hosted DB auth token (not needed for `file:`) |
 | `DISCORD_WEBHOOK_URL` | — | Discord webhook for match/event notifications (unset = off) |
 | `DISCORD_MENTION` | — | Optional mention prepended to notifications, e.g. `@here` |
 | `SITE_URL` | — | Public URL used for event links in notifications |
