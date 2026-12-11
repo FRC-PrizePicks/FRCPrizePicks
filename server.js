@@ -1,7 +1,7 @@
 'use strict';
 // FPP Fantasy — multiplayer game server.
 // Run: node server.js   (env: PORT, TIME_SCALE, MOD_USERNAME,
-//      TURSO_DATABASE_URL e.g. libsql://xxx.turso.io or file:./game.db, TURSO_AUTH_TOKEN)
+//      DB_URL e.g. libsql://xxx or file:./game.db, DB_AUTH_TOKEN)
 require('dotenv').config();
 const http = require('http');
 const fs = require('fs');
@@ -45,8 +45,8 @@ function mkRobot(o) {
 // The whole game-state object persists as one JSON doc in `gamestate`.
 // `db.users` is an in-memory mirror hydrated from the DB on boot. All queries parameterized.
 const client = createClient({
-  url: process.env.TURSO_DATABASE_URL || 'file:' + path.join(__dirname, 'game.db'),
-  authToken: process.env.TURSO_AUTH_TOKEN || undefined
+  url: process.env.DB_URL || 'file:' + path.join(__dirname, 'game.db'),
+  authToken: process.env.DB_AUTH_TOKEN || undefined
 });
 const randBytes = n => crypto.randomBytes(n); // Buffer is a Uint8Array — fine for argon2 salt
 const qrun = (q, p) => client.execute({ sql: q, args: p || [] });

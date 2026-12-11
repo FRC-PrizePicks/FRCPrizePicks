@@ -14,7 +14,7 @@ same code works unchanged.
   routes, Argon2id password hashing (`hash-wasm`), session cookies
 - `index.html` — the entire game client (single file, no build step)
 - Database — SQLite via `@libsql/client`. Local `file:./game.db` by default;
-  set `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` to any hosted
+  set `DB_URL` / `DB_AUTH_TOKEN` to any hosted
   libSQL-compatible DB when you want shared state. Same code, just
   different env vars.
 
@@ -46,7 +46,7 @@ Copy `.env.example` to `.env` to customize. Useful vars:
 | `PORT` | `3000` | HTTP listen port |
 | `TIME_SCALE` | `1` | Game clock multiplier — `<1` slows all match/selection timers for testing |
 | `MOD_USERNAME` | first account | Username that gets mod on register |
-| `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` | `file:./game.db` | Point at a hosted DB instead of the local file |
+| `DB_URL` + `DB_AUTH_TOKEN` | `file:./game.db` | Point at a hosted DB instead of the local file |
 | `DISCORD_WEBHOOK_URL` | off | Discord webhook for event/match/strategy pings |
 | `DISCORD_MENTION` | off | Optional mention prefix, e.g. `@here` |
 | `SITE_URL` | — | Public URL used for links inside Discord notifications |
@@ -69,7 +69,7 @@ Local play needs nothing here. When you're ready for shared state again:
 1. Run the server on an always-on host (any Node host — a VM, Railway, Fly,
    etc.). **Do not use GitHub Pages** — it's static-only and can't run the
    server.
-2. Set `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` to any hosted
+2. Set `DB_URL` / `DB_AUTH_TOKEN` to any hosted
    libSQL-compatible database, or just leave them unset and the server uses
    a local `game.db` on the host's disk.
 
@@ -96,8 +96,8 @@ See `.env.example`. Summary:
 | `PORT` | `3000` | HTTP listen port |
 | `TIME_SCALE` | `1` | Game clock multiplier (testing) |
 | `MOD_USERNAME` | first account | Username granted mod on register |
-| `TURSO_DATABASE_URL` | `file:./game.db` | Optional hosted DB URL (`libsql://...`) — unset = local file |
-| `TURSO_AUTH_TOKEN` | — | Hosted DB auth token (not needed for `file:`) |
+| `DB_URL` | `file:./game.db` | Optional hosted DB URL (`libsql://...`) — unset = local file |
+| `DB_AUTH_TOKEN` | — | Hosted DB auth token (not needed for `file:`) |
 | `DISCORD_WEBHOOK_URL` | — | Discord webhook for match/event notifications (unset = off) |
 | `DISCORD_MENTION` | — | Optional mention prepended to notifications, e.g. `@here` |
 | `SITE_URL` | — | Public URL used for event links in notifications |
