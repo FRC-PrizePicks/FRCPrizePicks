@@ -176,8 +176,20 @@ const booted = (async () => {
   if (gs && gs.state) { try { db = Object.assign(db, JSON.parse(gs.state)); } catch (e) {} }
   await hydrateUsers();
   if (!Object.keys(db.robots).length) {
-    mkRobot({ number: 3506, rank: 'B-', epa: 140, capacity: 60, location: 'Charlotte, North Carolina', rookie: 2011 });
-    mkRobot({ number: 2056, rank: 'A', epa: 302, capacity: 65, location: 'Stoney Creek, Ontario', rookie: 2007 });
+    [
+      { number: 3506, rank: 'B-', epa: 140, capacity: 60, location: 'Charlotte, North Carolina', rookie: 2011 },
+      { number: 2056, rank: 'A', epa: 302, capacity: 65, location: 'Stoney Creek, Ontario', rookie: 2007 },
+      { number: 254, rank: 'A-', epa: 275, capacity: 62, location: 'Houston, Texas', rookie: 1993, traits: ['fast', 'l2_climb'] },
+      { number: 1678, rank: 'B+', epa: 210, capacity: 58, location: 'Fremont, California', rookie: 2009, traits: ['shooterless', 'l1_climb'] },
+      { number: 1323, rank: 'B+', epa: 205, capacity: 55, location: 'Houston, Texas', rookie: 2005, traits: ['trench_dumper', 'bump_dumper'] },
+      { number: 2910, rank: 'B', epa: 180, capacity: 60, location: 'The Woodlands, Texas', rookie: 2013, traits: ['l3_climb', 'fast'] },
+      { number: 2767, rank: 'C+', epa: 120, capacity: 50, location: 'Oro Valley, Arizona', rookie: 2012, traits: ['hopperless', 'l1_climb'] },
+      { number: 1114, rank: 'C', epa: 105, capacity: 52, location: 'Winston-Salem, North Carolina', rookie: 2007, traits: ['defense_bot', 'slow'] },
+      { number: 118, rank: 'C-', epa: 85, capacity: 48, location: 'Albuquerque, New Mexico', rookie: 1994, traits: ['bump_turret'] },
+      { number: 1710, rank: 'D+', epa: 60, capacity: 45, location: 'Seattle, Washington', rookie: 2007, traits: ['shooterless', 'circular'] },
+      { number: 365, rank: 'D', epa: 45, capacity: 40, location: 'Newton, Massachusetts', rookie: 1998, traits: [] },
+      { number: 9999, rank: 'F+', epa: 20, capacity: 35, location: 'Nowhere, USA', rookie: 2025, traits: [] },
+    ].forEach(mkRobot);
     await persistState();
   }
 })();
