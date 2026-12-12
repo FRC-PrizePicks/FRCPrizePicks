@@ -257,6 +257,30 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const h2 = await call('GET', '/api/me', null, alice);
   ok('recovers after stall clears', h2.code === 200 && h2.json.username === 'Alice', h2.code);
 
+  // late writes: a request that times out while its profile read is stalled must
+  // not persist over a newer write when that read finally resumes
+  const realRef = fakeRtdb.ref;
+  let armed = true, release;
+  const gate = new Promise(r => { release = r; });
+  fakeRtdb.ref = p => {
+    const r = realRef(p);
+    if (!armed || p !== 'users') return r;
+    armed = false; // stall only the first request's profile read
+    return Object.assign({}, r, { get: async () => { await gate; return r.get(); } });
+  };
+  const startAt = Date.now() + 7200000;
+  const late1 = await call('POST', '/api/mod/events', { name: 'Late A', division: su.json.division, type: 'district', startAt }, alice);
+  ok('stalled write fails retryable', late1.code === 503, late1.code);
+  const late2 = await call('POST', '/api/mod/events', { name: 'Late B', division: su.json.division, type: 'district', startAt }, alice);
+  ok('next write succeeds', late2.code === 200, late2);
+  release(); // the timed-out request resumes now
+  await new Promise(r => setTimeout(r, 300));
+  fakeRtdb.ref = realRef;
+  const evNames = Object.values(JSON.parse(store.gamestate).events).map(e => e.name);
+  ok('late request did not overwrite newer write', evNames.includes('Late B') && !evNames.includes('Late A'), evNames.filter(n => /^Late/.test(n)));
+  const afterLate = await call('GET', '/api/me', null, alice);
+  ok('instance healthy after late resume', afterLate.code === 200 && afterLate.json.username === 'Alice', afterLate.code);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('HARNESS ERROR', e); process.exit(1); });
