@@ -68,6 +68,10 @@ nothing is client-writable. Deploy with `firebase deploy --only database`
 
 ## Environment variables
 
+Env vars are managed **only in the Vercel dashboard** (Project → Settings →
+Environment Variables) for Production, Preview and Development — there is no
+`.env.example` in the repo. Required:
+
 | Name | Purpose |
 |---|---|
 | `FIREBASE_PROJECT_ID` | service account project id |
@@ -80,7 +84,11 @@ nothing is client-writable. Deploy with `firebase deploy --only database`
 | `DISCORD_MENTION` | optional mention prefix, e.g. `@here` |
 | `SITE_URL` | public URL used for links inside Discord notifications |
 
-The same public web config goes in `public/firebase-config.js` — it is not a
+For local overrides, create a gitignored `.env` / `.env.local` — but prefer
+`vercel env pull`, which writes `.env.local` from the project's Development
+env vars automatically.
+
+The public web config lives in `public/firebase-config.js` — it is not a
 secret. The service-account values and Discord webhook are server-only and
 must never be committed or shipped to `public/`.
 
