@@ -4,6 +4,8 @@
 const path = require('path');
 const ROOT = __dirname;
 process.env.TIME_SCALE = '600'; // compress match/selection timers so the event lifecycle finishes in seconds
+process.env.STATE_WORK_TIMEOUT_MS = '5000'; // short enough for the stall test below
+process.env.STATE_READ_TIMEOUT_MS = '2000';
 
 // ---------- fake RTDB ----------
 const store = {};
@@ -236,6 +238,24 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const m3 = await call('GET', '/api/me', null, alice);
   const m4 = await call('GET', '/api/me', null, alice);
   ok('write visible to lock-free read', m3.json.tokens === m4.json.tokens && m4.json.tokens >= 123, [m3.json.tokens, m4.json.tokens]);
+
+  // stalled downstream call: the request fails retryable instead of hanging,
+  // and the instance recovers once the call unsticks (no wedged chain/cache).
+  // 'meta' is read on every cache revalidation, so hang it once the cache is stale.
+  await new Promise(r => setTimeout(r, 400)); // let worldCache.checkedAt expire (META_TTL is 300ms)
+  const origRef = fakeRtdb.ref;
+  let hang = false;
+  fakeRtdb.ref = p => {
+    const r = origRef(p);
+    return (!hang || p !== 'meta') ? r : Object.assign({}, r, { get: () => new Promise(() => {}) });
+  };
+  hang = true;
+  const h1 = await call('GET', '/api/me', null, alice);
+  ok('stalled world load fails fast', h1.code === 503, h1.code);
+  hang = false;
+  fakeRtdb.ref = origRef;
+  const h2 = await call('GET', '/api/me', null, alice);
+  ok('recovers after stall clears', h2.code === 200 && h2.json.username === 'Alice', h2.code);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
