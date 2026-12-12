@@ -123,6 +123,17 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const bobMod = await call('POST', '/api/mod/events', { name: 'X', division: 'Newton', startAt: 1 }, bob);
   ok('non-mod 403', bobMod.code === 403, bobMod);
 
+  // moderator routes bypass the lock-free read cache, so revocation is
+  // effective on the very next request (no stale wrev window)
+  await call('POST', '/api/mod/grant', { username: 'bob_2' }, alice);
+  const lt0 = lockTx;
+  const g1 = await call('GET', '/api/mod/test-accounts', null, bob);
+  ok('granted mod can list test accounts', g1.code === 200, g1);
+  ok('mod GET bypasses read cache (takes lock)', lockTx > lt0, lockTx - lt0);
+  await call('POST', '/api/mod/grant', { username: 'bob_2', revoke: true }, alice);
+  const g2 = await call('GET', '/api/mod/test-accounts', null, bob);
+  ok('revoked mod gets 403', g2.code === 403, g2);
+
   // signups: alice + 17 test accounts = 18 entries -> 6 alliances in playoffs
   await call('POST', `/api/events/${eid}/signup`, { robotId: affordable[0].id }, alice);
   const t1 = await call('POST', '/api/mod/test-accounts', { count: 17, division: su.json.division }, alice);
