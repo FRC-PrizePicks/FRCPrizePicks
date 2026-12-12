@@ -171,6 +171,18 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const ri2 = await call('GET', `/api/robot-image/${rid}`);
   ok('robot-image gone after clear', ri2.code !== 200, ri2.code);
 
+  // image write is staged into the same atomic persist as the game doc
+  const imgUpd = rootUpdates.find(w => w['robotimages/' + rid] !== undefined);
+  ok('image staged in atomic root update', !!imgUpd && imgUpd['gamestate'] !== undefined, imgUpd && Object.keys(imgUpd));
+  const imgUpd2 = rootUpdates.find(w => w['robotimages/' + rid] === null);
+  ok('image removal staged as delete in root update', !!imgUpd2);
+
+  // invalid image is rejected BEFORE the robot record is created
+  const badImg = await call('POST', '/api/mod/robots', { number: 8888, rank: 'F', image: 'https://evil.example/x.png' }, alice);
+  ok('invalid image rejected', badImg.code === 400, badImg);
+  const stillThere = await call('GET', '/api/public');
+  ok('no partial robot left behind', !stillThere.json.robots.some(r => r.number === 8888));
+
   // drive the event through quals -> selection -> playoffs -> complete. Every
   // poll is a separate withState/loadWorld cycle, so playoff matches finalize
   // across JSON round-trips — the po.cur/po.matches relink must preserve scores.
