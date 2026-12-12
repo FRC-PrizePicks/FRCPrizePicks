@@ -22,21 +22,24 @@ export async function route() {
   nav();
   window.scrollTo(0, 0);
   try {
-    if (!S.me && !OPEN.includes(a || '')) { location.hash = '#/login'; return; }
+    if (!S.me && !OPEN.includes(a || '')) {
+      if (S.meError) { app(`<div class="card"><h2>Server busy</h2><p class="err">We couldn't verify your session. Check your connection and try again.</p><a class="btn" href="#/">Try again</a></div>`); return; }
+      location.hash = '#/login'; return;
+    }
     switch (a || '') {
-      case '': return S.me ? home() : shop();
-      case 'shop': return shop();
-      case 'login': return login();
-      case 'signup': return signup();
-      case 'home': return home();
-      case 'event': return eventPage(b);
-      case 'robot': return robotPage(b);
-      case 'player': return profilePage(b);
-      case 'players': return playersPage();
-      case 'districts': return districtsPage(b);
-      case 'championship': return championshipPage();
-      case 'rules': return rulesPage();
-      case 'mod': return modPage(b, parts[2]);
+      case '': return await (S.me ? home() : shop());
+      case 'shop': return await shop();
+      case 'login': return await login();
+      case 'signup': return await signup();
+      case 'home': return await home();
+      case 'event': return await eventPage(b);
+      case 'robot': return await robotPage(b);
+      case 'player': return await profilePage(b);
+      case 'players': return await playersPage();
+      case 'districts': return await districtsPage(b);
+      case 'championship': return await championshipPage();
+      case 'rules': return await rulesPage();
+      case 'mod': return await modPage(b, parts[2]);
       default: location.hash = '#/';
     }
   } catch (e) {

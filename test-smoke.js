@@ -6,6 +6,7 @@ const ROOT = __dirname;
 process.env.TIME_SCALE = '600'; // compress match/selection timers so the event lifecycle finishes in seconds
 process.env.STATE_WORK_TIMEOUT_MS = '5000'; // short enough for the stall test below
 process.env.STATE_READ_TIMEOUT_MS = '2000';
+process.env.AUTH_VERIFY_TIMEOUT_MS = '500';
 
 // ---------- fake RTDB ----------
 const store = {};
@@ -280,6 +281,54 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   ok('late request did not overwrite newer write', evNames.includes('Late B') && !evNames.includes('Late A'), evNames.filter(n => /^Late/.test(n)));
   const afterLate = await call('GET', '/api/me', null, alice);
   ok('instance healthy after late resume', afterLate.code === 200 && afterLate.json.username === 'Alice', afterLate.code);
+
+  // token verification stall: a valid session must fail retryable (503), not
+  // silently degrade to anonymous (200 null on /api/me, 401 on protected routes)
+  const origVerify = fakeAuth.verifyIdToken;
+  fakeAuth.verifyIdToken = () => new Promise(() => {});
+  const vm = await call('GET', '/api/me', null, alice);
+  ok('me verification stall -> 503 not null', vm.code === 503, vm.code);
+  const ve = await call('GET', '/api/events', null, alice);
+  ok('protected route verification stall -> 503 not 401', ve.code === 503, ve.code);
+  const vp = await call('POST', '/api/me/email', { email: 'a@b.c' }, alice);
+  ok('locked-path verification stall -> 503', vp.code === 503, vp.code);
+  fakeAuth.verifyIdToken = origVerify;
+  const vm2 = await call('GET', '/api/me', null, alice);
+  ok('auth recovers after verify stall', vm2.code === 200 && vm2.json.username === 'Alice', vm2.code);
+
+  // late signup: stall the username-index write (not the world read). The
+  // request times out mid-provision; when it resumes it must roll back fully —
+  // no profile, no index entry, no auth user — instead of committing into the
+  // world a later request loaded.
+  const realRef3 = fakeRtdb.ref;
+  let hangCarol = true, release3;
+  const gate3 = new Promise(r => { release3 = r; });
+  fakeRtdb.ref = p => {
+    const r = realRef3(p);
+    if (p !== 'usernames') return r; // child() bypasses fakeRtdb.ref, so wrap the parent
+    return Object.assign({}, r, {
+      child: c => {
+        const cr = r.child(c);
+        if (c !== 'carol') return cr;
+        return Object.assign({}, cr, { set: v => (hangCarol ? gate3.then(() => cr.set(v)) : cr.set(v)) });
+      }
+    });
+  };
+  const suLate = await call('POST', '/api/signup', { username: 'carol', password: 'secret1', cart: [affordable[0].id] });
+  ok('stalled signup fails retryable', suLate.code === 503, suLate.code);
+  const suDave = await call('POST', '/api/signup', { username: 'dave', password: 'secret1', cart: [affordable[0].id] });
+  ok('next signup succeeds while first is stalled', suDave.code === 200, suDave.code);
+  hangCarol = false;
+  release3(); // the timed-out signup resumes now and must roll back
+  await new Promise(r => setTimeout(r, 300));
+  fakeRtdb.ref = realRef3;
+  const carolUsers = Object.values(store.users || {}).filter(u => u.username === 'carol');
+  ok('dead signup left no profile', carolUsers.length === 0, carolUsers.length);
+  ok('dead signup left no index entry', !(store.usernames && store.usernames.carol), store.usernames && store.usernames.carol);
+  ok('dead signup left no auth user', !byEmail['carol@fpp.invalid'], byEmail['carol@fpp.invalid']);
+  ok('other signup unaffected', !!(store.usernames && store.usernames.dave));
+  const suRetry = await call('POST', '/api/signup', { username: 'carol', password: 'secret1', cart: [affordable[0].id] });
+  ok('username reusable after rollback', suRetry.code === 200 && suRetry.json.username === 'carol' && suRetry.json.isMod === false, suRetry.code);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
