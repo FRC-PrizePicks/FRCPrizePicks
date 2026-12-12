@@ -4,6 +4,7 @@ import { app, esc } from '../../core/dom.js';
 import { api } from '../../core/api.js';
 import { fmt } from '../../core/format.js';
 import { STATUS, TYPES, LIVE_STATUSES } from '../../data/constants.js';
+import { nextPollAt } from '../../live/poll-schedule.js';
 import { pageHead } from '../../ui/page.js';
 import { refreshMe } from '../../ui/nav.js';
 import { observe } from '../../audio/match-sounds.js';
@@ -46,18 +47,8 @@ function noteFinished(v) {
   if (finished) refreshMe();
 }
 
-// Next poll: every 2 s while the event is live, 5 s when idle — pulled into
-// the middle of the 'done' window when a match is in endgame, so the score
-// reveal can't be skipped between polls on an accelerated clock.
 function schedulePoll(v) {
-  let at = Date.now() + (LIVE_STATUSES.includes(v.status) ? 2000 : 5000);
-  const c = v.current;
-  if (c && c.phase === 'endgame' && c.end) {
-    const scale = (S.pub && S.pub.scale) || 1;
-    const mid = c.end - S.offset + 6000 / scale; // c.end is server-ms; -offset → client-ms
-    if (mid < at) at = Math.max(mid, Date.now() + 50);
-  }
-  S.page.pollAt = at;
+  S.page.pollAt = nextPollAt(v, Date.now(), S.offset, (S.pub && S.pub.scale) || 1, LIVE_STATUSES);
 }
 
 function drawEvent() {
