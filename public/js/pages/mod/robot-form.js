@@ -25,22 +25,36 @@ export async function robotForm(id) {
 
   // TBA autofill: fills only the fields TBA knows; everything stays editable.
   // metaTeam/metaAuto track which team the name/location/rookie values belong
-  // to and the exact autofilled text, so switching team numbers drops stale
-  // inherited values without touching manual edits.
+  // to and the exact autofilled text; stash keeps displaced values under their
+  // team number so renumbering away and back restores them.
   const numIn = $('#f-number');
   numIn.insertAdjacentHTML('afterend', '<button type="button" id="tba" class="ghost sm">Lookup TBA</button><div class="meta small hint" id="tbahint" hidden>Auto-filled from The Blue Alliance — review before saving</div>');
   const META = ['name', 'location', 'rookie'], metaEl = k => $('#f-' + k);
   let metaTeam = S.page.rid ? +r.number : 0;
   const metaAuto = { name: String(r.name), location: String(r.location), rookie: String(r.rookie) };
+  const stash = {}; // team number -> {field: inherited value} set aside by renumbering
   numIn.addEventListener('change', () => {
-    if (!metaTeam || +numIn.value === metaTeam) return;
-    for (const k of META) {
-      const e = metaEl(k);
-      if (String(e.value) === metaAuto[k]) e.value = '';
-      metaAuto[k] = null; // whatever remains is a manual value now
+    const n = +numIn.value;
+    if (metaTeam && n !== metaTeam) { // moving to a different team: set aside what can be restored later
+      const keep = stash[metaTeam] = stash[metaTeam] || {};
+      for (const k of META) {
+        const e = metaEl(k);
+        if (String(e.value) === metaAuto[k]) { keep[k] = metaAuto[k]; e.value = ''; }
+        metaAuto[k] = null; // whatever remains is a manual value now
+      }
+      metaTeam = 0;
+      $('#tbahint').hidden = true;
     }
-    metaTeam = 0;
-    $('#tbahint').hidden = true;
+    const back = stash[n]; // returning to a team: restore its values into still-empty fields
+    if (back) {
+      for (const k of META) {
+        const e = metaEl(k);
+        if (back[k] !== undefined && e.value === '') { e.value = back[k]; metaAuto[k] = back[k]; }
+        else metaAuto[k] = null;
+      }
+      metaTeam = n;
+      delete stash[n];
+    }
   });
   $('#tba').onclick = async () => {
     const n = String(numIn.value).trim();
@@ -52,6 +66,7 @@ export async function robotForm(id) {
       if (t.number) numIn.value = t.number;
       for (const [k, v] of [['name', t.name], ['location', t.location], ['rookie', t.rookie || '']]) {
         const e = metaEl(k), s = v == null ? '' : String(v);
+        if (s === '') continue; // TBA doesn't have it — keep whatever is already there
         if (e.value === '' || (metaAuto[k] !== null && String(e.value) === metaAuto[k])) e.value = s;
         metaAuto[k] = s;
       }
