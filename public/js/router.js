@@ -22,7 +22,10 @@ export async function route() {
   nav();
   window.scrollTo(0, 0);
   try {
-    if (!S.me && !OPEN.includes(a || '')) { location.hash = '#/login'; return; }
+    if (!S.me && !OPEN.includes(a || '')) {
+      if (S.meError) { app(`<div class="card"><h2>Server busy</h2><p class="err">We couldn't verify your session. Check your connection and try again.</p><a class="btn" href="#/">Try again</a></div>`); return; }
+      location.hash = '#/login'; return;
+    }
     switch (a || '') {
       case '': return await (S.me ? home() : shop());
       case 'shop': return await shop();

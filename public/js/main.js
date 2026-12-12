@@ -12,7 +12,11 @@ import { route } from './router.js';
 
 (async () => {
   await authReady; // id token must exist before any authenticated API call
-  try { S.me = await api('/api/me'); } catch (e) { /* signed out */ }
+  try { S.me = await api('/api/me'); }
+  catch (e) { // a failed /api/me is not the same as signed out — retry once, then flag it so the router can offer a retry instead of bouncing to login
+    await new Promise(r => setTimeout(r, 1200));
+    try { S.me = await api('/api/me'); } catch (e2) { S.meError = true; }
+  }
   try { S.pub = await api('/api/public'); } catch (e) { /* the page that needs it reports the error */ }
   nav();
   try { await route(); } finally { dismissBootLoader(1000); } // a failing first page must never leave the loader up

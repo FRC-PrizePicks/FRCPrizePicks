@@ -1,6 +1,7 @@
 // Shared client state. One mutable object, imported wherever it is needed.
 export const S = {
   me: null,          // signed-in user from /api/me
+  meError: false,    // /api/me failed at boot (server busy) — not the same as signed out
   pub: null,         // public game data from /api/public (robots, ranks, traits, divisions)
   cart: [],          // roster being built by a signed-out visitor
   offset: 0,         // server clock minus client clock, in ms

@@ -55,11 +55,11 @@ export function nav() {
   snd.title = isMuted() ? 'Match sounds off' : 'Match sounds on';
 }
 
-export async function refreshMe() { S.me = await api('/api/me'); nav(); }
+export async function refreshMe() { S.me = await api('/api/me'); S.meError = false; nav(); }
 
 on('logout', async () => {
   try { await signOutUser(); } catch (e) { /* local sign-out anyway */ }
-  S.me = null; moreOpen = false;
+  S.me = null; S.meError = false; moreOpen = false;
   location.hash = '#/login';
   nav();
 });

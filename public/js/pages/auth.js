@@ -36,6 +36,7 @@ export function login() {
     try {
       await signIn(f.u.value, f.p.value);
       S.me = await api('/api/me');
+      if (!S.me) throw new Error('Signed in but the profile did not load — try again');
       enterApp();
     } catch (e) { $('#e').textContent = authError(e); btn.disabled = false; }
   };
@@ -62,6 +63,7 @@ export async function signup() {
       await api('/api/signup', 'POST', { username: f.u.value, password: f.p.value, email: f.m.value, cart: S.cart });
       await signIn(f.u.value, f.p.value);
       S.me = await api('/api/me');
+      if (!S.me) throw new Error('Account created but the profile did not load — try again');
       S.cart = []; saveCart();
       enterApp();
     } catch (e) { $('#e').textContent = e.message; btn.disabled = false; }
