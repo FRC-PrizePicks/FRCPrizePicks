@@ -139,8 +139,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
 
   // signups: alice + 17 test accounts = 18 entries -> 6 alliances in playoffs
   await call('POST', `/api/events/${eid}/signup`, { robotId: affordable[0].id }, alice);
-  const t1 = await call('POST', '/api/mod/test-accounts', { count: 17, division: su.json.division }, alice);
-  ok('test accounts created', t1.code === 200 && t1.json.created.length === 17, t1.json && t1.json.created.length);
+  const t1 = await call('POST', '/api/mod/test-accounts/create', { count: 17, division: su.json.division }, alice);
+  ok('test accounts created', t1.code === 200 && t1.json.created.length === 17 && !t1.json.failed, t1.json && t1.json.created.length);
+  const tNoMod = await call('POST', '/api/mod/test-accounts/create', { count: 1 }, bob);
+  ok('test account create non-mod -> 403', tNoMod.code === 403, tNoMod);
   // sign them up with a robot they actually own
   for (const acc of t1.json.created) {
     const us = await call('GET', '/api/users?q=' + acc.username, null, alice);
@@ -164,7 +166,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   ok('usernames index', store.usernames && Object.keys(store.usernames).length === 2 + 17, store.usernames && Object.keys(store.usernames).length);
 
   // delete a test account that is NOT in the live event (mid-event deletes are skipped)
-  const t2 = await call('POST', '/api/mod/test-accounts', { count: 1, division: su.json.division }, alice);
+  const t2 = await call('POST', '/api/mod/test-accounts/create', { count: 1, division: su.json.division }, alice);
   const del = await call('DELETE', '/api/mod/test-accounts', { username: t2.json.created[0].username }, alice);
   ok('del test account', del.code === 200 && del.json.deleted === 1, del.json);
 
@@ -300,16 +302,17 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const h2 = await call('GET', '/api/me', null, alice);
   ok('recovers after stall clears', h2.code === 200 && h2.json.username === 'Alice', h2.code);
 
-  // late writes: a request that times out while its profile read is stalled must
-  // not persist over a newer write when that read finally resumes
+  // late writes: a request that times out while its world read is stalled must
+  // not persist over a newer write when that read finally resumes. /users is
+  // revision-cached now, so stall /meta — loadWorld reads it on every request.
   const realRef = fakeRtdb.ref;
   let armed = true, release;
   const gate = new Promise(r => { release = r; });
   fakeRtdb.ref = p => {
     const r = realRef(p);
-    if (!armed || p !== 'users') return r;
-    armed = false; // stall only the first request's profile read
-    return Object.assign({}, r, { get: async () => { await gate; return r.get(); } });
+    if (!armed || p !== 'meta') return r;
+    armed = false; // stall only the first request's meta read
+    return Object.assign({}, r, { get: () => gate.then(() => r.get()) });
   };
   const startAt = Date.now() + 7200000;
   const late1 = await call('POST', '/api/mod/events', { name: 'Late A', division: su.json.division, type: 'district', startAt }, alice);
