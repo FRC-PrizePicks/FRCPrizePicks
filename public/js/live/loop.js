@@ -1,10 +1,11 @@
-// Live updates: 1 s polling for the page being shown, 100 ms countdowns, climb-button unlock and match sounds.
+// Live updates: 1 s scheduler (event page polls every 2–5 s, other pages less often), 100 ms countdowns, climb-button unlock and match sounds.
 import { S } from '../core/state.js';
 import { api } from '../core/api.js';
 import { mmss, sNow } from '../core/format.js';
 import { nav } from '../ui/nav.js';
 import { drawHome } from '../pages/home.js';
 import { tick as soundTick } from '../audio/match-sounds.js';
+import { LIVE_STATUSES } from '../data/constants.js';
 
 let busy = false;
 
@@ -12,7 +13,11 @@ setInterval(async () => {
   if (busy || !S.me || document.hidden) return;
   busy = true;
   try {
-    if (S.page.name === 'event' && S.page.poll) await S.page.poll();
+    if (S.page.name === 'event' && S.page.poll) {
+      // live events poll every 2 s, idle ones (scheduled/complete/cancelled) every 5 s
+      const every = S.page.v && LIVE_STATUSES.includes(S.page.v.status) ? 2 : 5;
+      if (((S.page.pt = (S.page.pt || 0) + 1) % every) === 0) await S.page.poll();
+    }
     else if (S.page.name === 'home' && S.page.load && (S.page.tick = (S.page.tick || 0) + 1) % 3 === 0) {
       const before = JSON.stringify(S.page.data);
       await S.page.load();
