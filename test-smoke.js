@@ -199,6 +199,48 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const stillThere = await call('GET', '/api/public');
   ok('no partial robot left behind', !stillThere.json.robots.some(r => r.number === 8888));
 
+  // TBA team lookup: stub the outbound fetch, verify normalization + gating
+  const origFetch = global.fetch;
+  const tbaCalls = [];
+  global.fetch = async (url, opts) => {
+    tbaCalls.push({ url: String(url), opts });
+    const u = String(url);
+    if (u.endsWith('/team/frc3506')) return { ok: true, status: 200, json: async () => ({ team_number: 3506, nickname: 'Testbots', name: 'Testbots Team', city: 'Houston', state_prov: 'Texas', rookie_year: 2001 }) };
+    if (u.endsWith('/team/frc9999')) return { ok: true, status: 200, json: async () => ({ team_number: 9999, name: 'No Nickname FC', city: 'Nowhere', state_prov: 'USA' }) };
+    if (u.endsWith('/team/frc404')) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: false, status: 500, json: async () => ({}) };
+  };
+  process.env.TBA_API_KEY = 'smoke-tba-key';
+  const lk = await call('GET', '/api/mod/robots/lookup?number=3506', null, alice);
+  ok('tba lookup normalized', lk.code === 200 && lk.json.number === 3506 && lk.json.name === 'Testbots' && lk.json.location === 'Houston, Texas' && lk.json.rookie === 2001, lk.json);
+  ok('tba key sent server-side only', tbaCalls.length === 1 && tbaCalls[0].opts.headers['X-TBA-Auth-Key'] === 'smoke-tba-key' && !JSON.stringify(lk.json).includes('smoke-tba-key'), tbaCalls[0]);
+  ok('tba url hits team endpoint', /thebluealliance\.com\/api\/v3\/team\/frc3506$/.test(tbaCalls[0].url), tbaCalls[0].url);
+  const lkNoNick = await call('GET', '/api/mod/robots/lookup?number=9999', null, alice);
+  ok('tba falls back to team name', lkNoNick.code === 200 && lkNoNick.json.name === 'No Nickname FC' && lkNoNick.json.rookie === 0, lkNoNick.json);
+  const lk404 = await call('GET', '/api/mod/robots/lookup?number=404', null, alice);
+  ok('tba missing team -> 404', lk404.code === 404, lk404);
+  const lkFail = await call('GET', '/api/mod/robots/lookup?number=12345', null, alice);
+  ok('tba failure -> 503', lkFail.code === 503, lkFail);
+  const lkBad = await call('GET', '/api/mod/robots/lookup?number=abc', null, alice);
+  ok('tba invalid number -> 400', lkBad.code === 400, lkBad);
+  const lkAnon = await call('GET', '/api/mod/robots/lookup?number=3506');
+  ok('tba lookup anon -> 401', lkAnon.code === 401, lkAnon);
+  const lkNonMod = await call('GET', '/api/mod/robots/lookup?number=3506', null, bob);
+  ok('tba lookup non-mod -> 403', lkNonMod.code === 403, lkNonMod);
+  // the lookup runs outside the game lock: a stalled TBA call must not hold up
+  // other requests (e.g. a live match action arriving while it is pending)
+  let releaseTba;
+  const tbaGate = new Promise(r => { releaseTba = r; });
+  global.fetch = () => tbaGate.then(() => ({ ok: true, status: 200, json: async () => ({ team_number: 3506, nickname: 'Late', city: 'C', state_prov: 'S', rookie_year: 2000 }) }));
+  const pendingLk = call('GET', '/api/mod/robots/lookup?number=3506', null, alice);
+  const duringLk = await call('GET', '/api/me', null, alice);
+  ok('stalled lookup does not block other requests', duringLk.code === 200 && duringLk.json.username === 'Alice', duringLk.code);
+  releaseTba();
+  const doneLk = await pendingLk;
+  ok('lookup completes once TBA responds', doneLk.code === 200 && doneLk.json.name === 'Late', doneLk);
+  global.fetch = origFetch;
+  delete process.env.TBA_API_KEY;
+
   // drive the event through quals -> selection -> playoffs -> complete. Every
   // poll is a separate withState/loadWorld cycle, so playoff matches finalize
   // across JSON round-trips — the po.cur/po.matches relink must preserve scores.
