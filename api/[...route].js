@@ -2,10 +2,10 @@
 // Vercel catch-all for /api/*. All stateful routes run inside lib/state.js's
 // locked load->tick->handle->persist cycle; Discord notifications are awaited
 // before the response is written so serverless instances can't freeze early.
-const game = require('../../lib/game');
-const st = require('../../lib/state');
-const http = require('../../lib/http');
-const { flushNotifies } = require('../../lib/discord');
+const game = require('../lib/game');
+const st = require('../lib/state');
+const http = require('../lib/http');
+const { flushNotifies } = require('../lib/discord');
 
 module.exports = async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
