@@ -15,6 +15,5 @@ import { route } from './router.js';
   try { S.me = await api('/api/me'); } catch (e) { /* signed out */ }
   try { S.pub = await api('/api/public'); } catch (e) { /* the page that needs it reports the error */ }
   nav();
-  await route();
-  dismissBootLoader(1000);
+  try { await route(); } finally { dismissBootLoader(1000); } // a failing first page must never leave the loader up
 })();
