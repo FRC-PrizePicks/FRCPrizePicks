@@ -23,6 +23,7 @@ const makeRef = p => ({
   remove: async () => setAt(p, null),
   child: c => makeRef(p + '/' + c),
   transaction: async fn => {
+    if (p === 'locks/gamestate') lockTx++;
     const cur = clone(getAt(p));
     const out = fn(cur === undefined ? null : cur);
     if (out === undefined) return { committed: false };
@@ -30,6 +31,7 @@ const makeRef = p => ({
     return { committed: true };
   }
 });
+let lockTx = 0; // RTDB lock transactions (acquire/release/heartbeat)
 const fakeRtdb = { ref: p => makeRef(p || '') };
 
 // ---------- fake Auth ----------
@@ -57,7 +59,7 @@ async function call(method, url, body, token) {
   try {
     if (u.pathname === '/api/ping') return { code: 200, json: { ok: true } };
     if (u.pathname === '/api/public') return { code: 200, json: await st.publicData() };
-    reply = await st.withState(ctx => game.handleApi(req, res, u, ctx));
+    reply = await st.route(req, res, u);
   } catch (e) {
     return { code: e.code || 500, json: { error: e.message } };
   }
@@ -120,6 +122,17 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   // bob cannot mod
   const bobMod = await call('POST', '/api/mod/events', { name: 'X', division: 'Newton', startAt: 1 }, bob);
   ok('non-mod 403', bobMod.code === 403, bobMod);
+
+  // moderator routes bypass the lock-free read cache, so revocation is
+  // effective on the very next request (no stale wrev window)
+  await call('POST', '/api/mod/grant', { username: 'bob_2' }, alice);
+  const lt0 = lockTx;
+  const g1 = await call('GET', '/api/mod/test-accounts', null, bob);
+  ok('granted mod can list test accounts', g1.code === 200, g1);
+  ok('mod GET bypasses read cache (takes lock)', lockTx > lt0, lockTx - lt0);
+  await call('POST', '/api/mod/grant', { username: 'bob_2', revoke: true }, alice);
+  const g2 = await call('GET', '/api/mod/test-accounts', null, bob);
+  ok('revoked mod gets 403', g2.code === 403, g2);
 
   // signups: alice + 17 test accounts = 18 entries -> 6 alliances in playoffs
   await call('POST', `/api/events/${eid}/signup`, { robotId: affordable[0].id }, alice);
@@ -209,6 +222,20 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const atomic = rootUpdates.find(w => w['gamestate'] !== undefined && w['meta/rev'] !== undefined && Object.keys(w).some(k => k.startsWith('users/')));
   ok('atomic persist: gamestate+rev+users in one update', !!atomic);
   ok('meta/rev persisted', typeof (store.meta || {}).rev === 'number' && store.meta.rev > 0, store.meta);
+
+  // lock-free reads: with nothing due, repeated GETs must not touch the RTDB lock
+  ok('meta/wrev persisted', typeof store.meta.wrev === 'number' && store.meta.wrev >= store.meta.rev, store.meta);
+  await call('GET', '/api/me', null, alice); // settle (may need one locked tick)
+  const before = lockTx;
+  let allOk = true;
+  for (let i = 0; i < 20; i++) { const r = await call('GET', `/api/events/${eid}`, null, alice); const m2 = await call('GET', '/api/me', null, alice); if (r.code !== 200 || !m2.json || m2.json.username !== 'Alice') allOk = false; }
+  ok('idle reads succeed', allOk);
+  ok('idle reads take no lock', lockTx === before, lockTx - before);
+  // a write is visible to the next read (cache republished / invalidated)
+  await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 123 }, alice);
+  const m3 = await call('GET', '/api/me', null, alice);
+  const m4 = await call('GET', '/api/me', null, alice);
+  ok('write visible to lock-free read', m3.json.tokens === m4.json.tokens && m4.json.tokens >= 123, [m3.json.tokens, m4.json.tokens]);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

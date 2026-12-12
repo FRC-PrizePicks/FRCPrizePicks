@@ -15,19 +15,49 @@ import { playoffPanel } from './playoffs.js';
 import { resultCard } from './result.js';
 
 export async function eventPage(id) {
-  S.page = { name: 'event', id, sign: null, key: '', lsel: {}, draw: drawEvent, first: true };
+  S.page = { name: 'event', id, sign: null, key: '', lsel: {}, draw: drawEvent, first: true, pollAt: Date.now() + 2000, seenFin: {} };
   const load = async () => {
     const v = await api('/api/events/' + id);
     S.offset = v.now - Date.now();
+    schedulePoll(v); // before the unchanged-view early return: an identical
+    // response can still mean the reveal window is still ahead
     const key = JSON.stringify(v, (k, x) => k === 'now' ? undefined : x);
     if (key === S.page.key) return;
     S.page.key = key; S.page.v = v;
     observe(v);
-    if (v.current && (v.current.phase === 'done' || v.current.phase === 'over') && S.page.doneId !== v.current.id) { S.page.doneId = v.current.id; refreshMe(); }
+    noteFinished(v);
     drawEvent();
   };
   S.page.poll = load;
   await load();
+}
+
+// Match finalization awards tokens. The 'done' window is only 12000/scale ms,
+// so at high TIME_SCALE a poll can jump from endgame to the next match — pick
+// up finished matches from the schedule/playoff list as well as the live one.
+function noteFinished(v) {
+  const seen = S.page.seenFin;
+  let finished = false;
+  for (const m of (v.schedule || []).concat((v.playoffs && v.playoffs.matches) || [])) {
+    if (m.red_s != null && !seen[m.id]) { seen[m.id] = 1; finished = true; }
+  }
+  const c = v.current;
+  if (c && (c.phase === 'done' || c.phase === 'over') && S.page.doneId !== c.id) { S.page.doneId = c.id; finished = true; }
+  if (finished) refreshMe();
+}
+
+// Next poll: every 2 s while the event is live, 5 s when idle — pulled into
+// the middle of the 'done' window when a match is in endgame, so the score
+// reveal can't be skipped between polls on an accelerated clock.
+function schedulePoll(v) {
+  let at = Date.now() + (LIVE_STATUSES.includes(v.status) ? 2000 : 5000);
+  const c = v.current;
+  if (c && c.phase === 'endgame' && c.end) {
+    const scale = (S.pub && S.pub.scale) || 1;
+    const mid = c.end - S.offset + 6000 / scale; // c.end is server-ms; -offset → client-ms
+    if (mid < at) at = Math.max(mid, Date.now() + 50);
+  }
+  S.page.pollAt = at;
 }
 
 function drawEvent() {
