@@ -1,0 +1,57 @@
+/* Live match, alliances, strategy, climb, bracket. */
+.match-head { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.match-head h2 { margin: 0; }
+.phase { font-size: var(--fs-20); font-weight: 500; color: var(--accent); text-align: center; margin-top: var(--s5); }
+.timer { font-family: var(--display); font-weight: 700; font-size: 6rem; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+.timer.sm { font-size: var(--fs-32); text-align: right; }
+.timer.md { font-size: var(--fs-44); text-align: right; }
+.pending { text-align: center; font-family: var(--display); font-weight: 600; font-size: var(--fs-24); color: var(--ink-3); padding: var(--s3) 0 var(--s2); }
+.scorebig { font-family: var(--display); font-weight: 800; font-size: 4rem; line-height: 1; text-align: center; }
+.scorebig.red { color: var(--red-ink); }
+.scorebig.blue { color: var(--blue-ink); }
+
+/* next-match band: one monumental line */
+.next { display: flex; align-items: baseline; gap: var(--s4); flex-wrap: wrap; }
+.next .big { font-family: var(--display); font-weight: 800; font-size: var(--fs-44); line-height: 1; }
+
+.alliances { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
+@media (max-width: 720px) { .alliances { grid-template-columns: 1fr; } .timer { font-size: 4.5rem; } .scorebig { font-size: 3.25rem; } }
+.ally { border: 1px solid; border-radius: var(--r-plate); padding: var(--s4); }
+.ally.red { border-color: rgb(217 58 64 / 0.55); background: var(--red-wash); }
+.ally.blue { border-color: rgb(47 109 224 / 0.6); background: var(--blue-wash); }
+.ally h4 { color: var(--ink); margin-bottom: var(--s3); display: flex; gap: var(--s2); flex-wrap: wrap; align-items: baseline; }
+.ally.red h4 .side { color: var(--red-ink); }
+.ally.blue h4 .side { color: var(--blue-ink); }
+.ally .yours { color: var(--accent); font-weight: 600; }
+.ally .tm { padding: var(--s3); border-radius: var(--r-control); margin-top: var(--s2); background: var(--inset); border: 1px solid transparent; }
+.ally .tm.me { border-color: var(--accent); }
+.ally .scorecalc td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+
+.strats { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.strat { flex: 1; min-width: 160px; flex-direction: column; align-items: flex-start; justify-content: flex-start; height: auto; padding: var(--s3); text-align: left; background: var(--plate-2); color: var(--ink); border: 1px solid var(--line-2); }
+.strat:hover:not(:disabled) { background: var(--plate-3); }
+.strat.on { border-color: var(--accent); background: var(--plate-3); }
+.strat small { display: block; font-weight: 400; color: var(--ink-2); font-size: var(--fs-13); }
+
+.climb { width: 100%; min-height: 72px; font-family: var(--display); font-size: var(--fs-32); font-weight: 800; background: var(--plate-3); color: var(--ink-3); border-color: var(--line-2); border-radius: var(--r-plate); }
+.climb.ready { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.climb.ready:hover:not(:disabled) { background: #ff8e40; }
+.climb.done { background: var(--ok-wash); color: var(--ok); border-color: rgb(60 201 164 / 0.5); opacity: 1; }
+
+/* bracket */
+.bracket { display: flex; gap: var(--s5); overflow-x: auto; padding-bottom: var(--s2); }
+.bcol { min-width: 200px; display: flex; flex-direction: column; }
+.bms { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: var(--s3); }
+.bm { background: var(--plate-2); border: 1px solid var(--line); border-radius: var(--r-control); padding: var(--s2) var(--s3); font-size: var(--fs-13); }
+.bm .t { display: flex; justify-content: space-between; gap: var(--s2); padding: 2px 0; }
+.bm .t.w { font-weight: 600; color: var(--ok); }
+.bm .h { color: var(--ink-3); font-size: var(--fs-12); }
+.bm.live { border-color: var(--accent); }
+.bm.clk:hover { border-color: var(--line-2); background: var(--plate-3); }
+.sched td.r { color: var(--red-ink); }
+.sched td.b { color: var(--blue-ink); }
+
+a.card.next, .card.next { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; }
+.card.next .big { line-height: 1; }
+.climb .icon-svg { width: 28px; height: 28px; }
+.card.next { margin-bottom: var(--s8); }

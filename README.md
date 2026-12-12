@@ -1,7 +1,7 @@
 # FPP Fantasy
 
 FRC fantasy esports game. Runs fully locally — a small Node backend serves
-`index.html` and a `/api/*` JSON API, with all state in a local SQLite file
+the `public/` client and a `/api/*` JSON API, with all state in a local SQLite file
 (`game.db`). No external services required.
 
 When you want multiplayer again, run the server on an always-on host and
@@ -10,13 +10,56 @@ same code works unchanged.
 
 ## Stack
 
-- `server.js` — Node `http` server: serves `index.html`, handles all `/api/*`
-  routes, Argon2id password hashing (`hash-wasm`), session cookies
-- `index.html` — the entire game client (single file, no build step)
-- Database — SQLite via `@libsql/client`. Local `file:./game.db` by default;
+- `server.js`: Node `http` server. Serves the client from `public/`, handles all
+  `/api/*` routes, Argon2id password hashing (`hash-wasm`), session cookies
+- `public/`: the game client. Plain ES modules, no build step
+- Database: SQLite via `@libsql/client`. Local `file:./game.db` by default;
   set `DB_URL` / `DB_AUTH_TOKEN` to any hosted
   libSQL-compatible DB when you want shared state. Same code, just
   different env vars.
+
+## Client structure
+
+```
+public/
+  index.html          shell: top bar, rail, tab bar, loading screen
+  css/                tokens, base, shell, components, robot, match, loader
+  fonts/              Big Shoulders Display + Hanken Grotesk (OFL, self-hosted)
+  assets/mark.svg     FPP mark / favicon
+  audio/              FRC match sound files
+  js/
+    main.js           boot
+    router.js         hash router
+    core/             state, api, dom, actions (data-act delegation), format
+    data/             rules tables (traits, strategies, statuses)
+    ui/               nav, robot plate, toast, modal, loader, icons
+    audio/            match sound playback + phase tracker
+    live/             polling and countdown loop
+    pages/            shop, auth, home, robot, profile, districts, rules
+      event/          signup, match, schedule, selection, playoffs, result
+      mod/            moderator page, alliance editor, robot form, actions
+```
+
+Design rules live in `DESIGN.md` (the Anodize system) and product context in
+`PRODUCT.md`.
+
+## Match sounds
+
+Players who are signed up for an event hear the FRC field sounds from
+`public/audio/` while they watch it:
+
+| Moment | File |
+|---|---|
+| Match start (auto begins) | `frc-start-sound.mp3` |
+| Auto end | `frc-sonar.mp3` |
+| Teleop start | `frc-resume.mp3` |
+| Endgame | `frc-warning.mp3` |
+| Match end | `frc-end.mp3` |
+
+The teleop sound waits for the auto-end sound to finish so they don't overlap.
+Browsers block audio until the first tap, and there is a mute toggle in the
+top bar. To swap a sound, replace the file or change its name in
+`public/js/audio/synth.js`.
 
 ## Local dev
 

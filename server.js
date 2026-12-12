@@ -755,17 +755,35 @@ async function api(req, res, url) {
 }
 
 // ---------- HTTP ----------
-const INDEX_HTML = path.join(__dirname, 'index.html');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const STATIC_TYPES = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg'
+};
+// Serves a file from public/. Returns false when the path is not a servable file.
+function serveStatic(req, res, pathname) {
+  let rel;
+  try { rel = decodeURIComponent(pathname); } catch (_) { return false; }
+  if (rel === '/') rel = '/index.html';
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) return false; // path traversal guard
+  const type = STATIC_TYPES[path.extname(file).toLowerCase()];
+  if (!type) return false;
+  let body;
+  try { if (!fs.statSync(file).isFile()) return false; body = fs.readFileSync(file); } catch (_) { return false; }
+  const immutable = /\.(woff2|png|ico)$/.test(file);
+  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': immutable ? 'public, max-age=86400' : 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+  res.end(req.method === 'HEAD' ? undefined : body);
+  return true;
+}
 http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
   try {
     await booted;
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === '/' || url.pathname === '/index.html')) {
-      const html = fs.readFileSync(INDEX_HTML);
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-      return res.end(req.method === 'HEAD' ? undefined : html);
-    }
+    if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(req, res, url.pathname)) return;
     res.writeHead(404); res.end('Not found');
   } catch (e) {
     if (res.headersSent) { try { res.end(); } catch (_) {} return; }

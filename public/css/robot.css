@@ -1,0 +1,49 @@
+/* Robot plates (the signature) and blue banners. */
+.rcard {
+  position: relative; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--plate); border: 1px solid var(--line); border-radius: var(--r-plate);
+  clip-path: polygon(0 0, calc(100% - var(--chamfer)) 0, 100% var(--chamfer), 100% 100%, 0 100%);
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+/* the chamfer edge, drawn as a hairline so the clipped corner keeps its border */
+.rcard::after {
+  content: ""; position: absolute; top: 0; right: 0; width: var(--chamfer); height: var(--chamfer); pointer-events: none;
+  background: linear-gradient(to bottom left, transparent calc(50% - 0.5px), var(--line-2) calc(50% - 0.5px), var(--line-2) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+}
+.rcard .pic { aspect-ratio: 16 / 10; background: var(--inset); position: relative; display: grid; place-items: center; border-bottom: 1px solid var(--line); }
+.rcard .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rcard .pic .etch { font-family: var(--display); font-weight: 800; font-size: var(--fs-64); color: var(--plate-3); line-height: 1; }
+.rcard .bd { padding: var(--s4); flex: 1; display: flex; flex-direction: column; gap: var(--s2); }
+.rcard .head { display: flex; align-items: center; gap: var(--s3); }
+.rcard .num { font-family: var(--display); font-weight: 800; font-size: var(--fs-32); line-height: 1; margin: 0; }
+.rcard .num a { text-decoration: none; }
+.rcard .num small { font-family: var(--text); font-size: var(--fs-13); font-weight: 500; color: var(--ink-3); margin-right: var(--s1); }
+.rcard .sub-line { color: var(--ink-2); font-size: var(--fs-13); margin: 0; }
+.rcard .specs { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: var(--s2) 0; }
+.rcard .specs div { padding: var(--s2) 0; text-align: center; border-left: 1px solid var(--line); }
+.rcard .specs div:first-child { border-left: 0; }
+.rcard .specs b { display: block; font-family: var(--display); font-weight: 700; font-size: var(--fs-24); line-height: 1.1; }
+.rcard .specs span { font-size: var(--fs-12); color: var(--ink-3); }
+.rcard .traits { min-height: 0; }
+.rcard.pick { cursor: pointer; }
+.rcard.pick:hover, a.rcard:hover { background: var(--plate-2); }
+.rcard.sel { border-color: var(--accent); background: var(--plate-2); }
+.rcard.sel::after { background: linear-gradient(to bottom left, transparent calc(50% - 0.5px), var(--accent) calc(50% - 0.5px), var(--accent) calc(50% + 0.5px), transparent calc(50% + 0.5px)); }
+.rcard.sel .pic { border-bottom-color: var(--accent); }
+.rcard .foot { margin-top: auto; padding-top: var(--s2); }
+.rcard .foot button, .rcard .foot .btn { width: 100%; }
+
+/* blue banner: a pennant in the alliance blue, carrying the FPP mark */
+.shelf { display: flex; gap: var(--s6); flex-wrap: wrap; }
+.bwrap { display: flex; flex-direction: column; align-items: center; gap: var(--s1); }
+.banner {
+  width: 144px; padding: var(--s4) var(--s3) 48px; text-align: center; color: #fff; background: var(--blue);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%);
+}
+.banner.big { width: 216px; padding: var(--s6) var(--s4) 72px; }
+.banner svg { width: 36px; height: 36px; display: block; margin: 0 auto var(--s3); }
+.banner .ev { font-family: var(--display); font-weight: 800; font-size: var(--fs-20); line-height: 1.1; }
+.banner.big .ev { font-size: var(--fs-24); }
+.banner .ch { font-size: var(--fs-13); margin-top: var(--s2); font-weight: 600; }
+.banner .gm { font-size: var(--fs-12); margin-top: 2px; opacity: 0.9; }
+.bwrap .cap { font-size: var(--fs-12); color: var(--ink-3); }
