@@ -227,6 +227,17 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   ok('tba lookup anon -> 401', lkAnon.code === 401, lkAnon);
   const lkNonMod = await call('GET', '/api/mod/robots/lookup?number=3506', null, bob);
   ok('tba lookup non-mod -> 403', lkNonMod.code === 403, lkNonMod);
+  // the lookup runs outside the game lock: a stalled TBA call must not hold up
+  // other requests (e.g. a live match action arriving while it is pending)
+  let releaseTba;
+  const tbaGate = new Promise(r => { releaseTba = r; });
+  global.fetch = () => tbaGate.then(() => ({ ok: true, status: 200, json: async () => ({ team_number: 3506, nickname: 'Late', city: 'C', state_prov: 'S', rookie_year: 2000 }) }));
+  const pendingLk = call('GET', '/api/mod/robots/lookup?number=3506', null, alice);
+  const duringLk = await call('GET', '/api/me', null, alice);
+  ok('stalled lookup does not block other requests', duringLk.code === 200 && duringLk.json.username === 'Alice', duringLk.code);
+  releaseTba();
+  const doneLk = await pendingLk;
+  ok('lookup completes once TBA responds', doneLk.code === 200 && doneLk.json.name === 'Late', doneLk);
   global.fetch = origFetch;
   delete process.env.TBA_API_KEY;
 

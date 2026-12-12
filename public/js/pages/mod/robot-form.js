@@ -24,18 +24,38 @@ export async function robotForm(id) {
     <div class="row mt"><button class="primary">${S.page.rid ? 'Save changes' : 'Create robot'}</button><a href="#/mod" class="mute">Cancel</a></div></form></div>`, { enter: true });
 
   // TBA autofill: fills only the fields TBA knows; everything stays editable.
+  // metaTeam/metaAuto track which team the name/location/rookie values belong
+  // to and the exact autofilled text, so switching team numbers drops stale
+  // inherited values without touching manual edits.
   const numIn = $('#f-number');
   numIn.insertAdjacentHTML('afterend', '<button type="button" id="tba" class="ghost sm">Lookup TBA</button><div class="meta small hint" id="tbahint" hidden>Auto-filled from The Blue Alliance — review before saving</div>');
+  const META = ['name', 'location', 'rookie'], metaEl = k => $('#f-' + k);
+  let metaTeam = S.page.rid ? +r.number : 0;
+  const metaAuto = { name: String(r.name), location: String(r.location), rookie: String(r.rookie) };
+  numIn.addEventListener('change', () => {
+    if (!metaTeam || +numIn.value === metaTeam) return;
+    for (const k of META) {
+      const e = metaEl(k);
+      if (String(e.value) === metaAuto[k]) e.value = '';
+      metaAuto[k] = null; // whatever remains is a manual value now
+    }
+    metaTeam = 0;
+    $('#tbahint').hidden = true;
+  });
   $('#tba').onclick = async () => {
     const n = String(numIn.value).trim();
     if (!/^\d{1,5}$/.test(n)) { toast('Enter a valid team number first', true); return; }
     const btn = $('#tba'); btn.disabled = true; btn.textContent = 'Looking up…';
     try {
       const t = await api('/api/mod/robots/lookup?number=' + n);
+      const tnum = +t.number || +n;
       if (t.number) numIn.value = t.number;
-      if (t.name) $('#f-name').value = t.name;
-      if (t.location) $('#f-location').value = t.location;
-      if (t.rookie) $('#f-rookie').value = t.rookie;
+      for (const [k, v] of [['name', t.name], ['location', t.location], ['rookie', t.rookie || '']]) {
+        const e = metaEl(k), s = v == null ? '' : String(v);
+        if (e.value === '' || (metaAuto[k] !== null && String(e.value) === metaAuto[k])) e.value = s;
+        metaAuto[k] = s;
+      }
+      metaTeam = tnum;
       $('#tbahint').hidden = false;
       toast('Filled from TBA');
     } catch (e) { toast(e.message, true); }
