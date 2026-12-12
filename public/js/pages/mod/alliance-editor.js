@@ -28,7 +28,7 @@ export function registerAllianceActions(modPage) {
   });
   on('alswap', async el => {
     try {
-      await api(`/api/mod/events/${el.dataset.id}/alliance`, 'POST', { aid: el.dataset.aid, index: +el.dataset.idx, uid: +el.value });
+      await api(`/api/mod/events/${el.dataset.id}/alliance`, 'POST', { aid: el.dataset.aid, index: +el.dataset.idx, uid: el.value });
       toast('Alliance updated');
     } catch (e) { toast(e.message, true); }
     if (S.page.al && S.page.al.id === el.dataset.id) {

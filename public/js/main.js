@@ -1,6 +1,8 @@
-// Entry point: load the session and public data, render the first route, then let the loading screen go.
+// Entry point: wait for Firebase Auth to restore any session, load /api/me and
+// public data, render the first route, then let the loading screen go.
 import { S } from './core/state.js';
 import { api } from './core/api.js';
+import { authReady } from './firebase.js';
 import './core/actions.js';
 import './audio/synth.js';
 import './live/loop.js';
@@ -9,6 +11,7 @@ import { dismissBootLoader } from './ui/loader.js';
 import { route } from './router.js';
 
 (async () => {
+  await authReady; // id token must exist before any authenticated API call
   try { S.me = await api('/api/me'); } catch (e) { /* signed out */ }
   try { S.pub = await api('/api/public'); } catch (e) { /* the page that needs it reports the error */ }
   nav();

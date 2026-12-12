@@ -1,7 +1,14 @@
 node_modules/
 .env
-game.db
-game.db-shm
-game.db-wal
+.env.*
+!.env.example
+.vercel
 *.log
 .DS_Store
+.claude-flow/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+service-account*.json
+firebase-service-account*.json

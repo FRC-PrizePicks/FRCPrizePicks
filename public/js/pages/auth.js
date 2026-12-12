@@ -1,7 +1,10 @@
-// Sign in and account creation. A successful sign-in plays the 3-second loading screen.
+// Sign in and account creation. Auth is Firebase Auth (email/password with a
+// synthetic per-username address); /api/signup provisions the game profile.
+// A successful sign-in plays the 3-second loading screen.
 import { S, saveCart } from '../core/state.js';
 import { $, app, esc } from '../core/dom.js';
 import { api } from '../core/api.js';
+import { signIn } from '../firebase.js';
 import { priceOf, tokens } from '../core/format.js';
 import { nav } from '../ui/nav.js';
 import { playLoader } from '../ui/loader.js';
@@ -11,6 +14,14 @@ function enterApp() {
   playLoader(3000);
   location.hash = '#/home';
 }
+
+const authError = e => {
+  const c = e && e.code;
+  if (c === 'auth/invalid-credential' || c === 'auth/wrong-password' || c === 'auth/user-not-found' || c === 'auth/invalid-email') return 'Invalid username or password';
+  if (c === 'auth/too-many-requests') return 'Too many attempts — try again later';
+  if (c === 'auth/network-request-failed') return 'Network error — check your connection';
+  return (e && e.message) || 'Sign in failed';
+};
 
 export function login() {
   app(`<div class="card auth"><h2>Sign in</h2>
@@ -23,9 +34,10 @@ export function login() {
     const f = ev.target, btn = f.querySelector('button');
     btn.disabled = true;
     try {
-      S.me = await api('/api/login', 'POST', { username: f.u.value, password: f.p.value });
+      await signIn(f.u.value, f.p.value);
+      S.me = await api('/api/me');
       enterApp();
-    } catch (e) { $('#e').textContent = e.message; btn.disabled = false; }
+    } catch (e) { $('#e').textContent = authError(e); btn.disabled = false; }
   };
 }
 
@@ -47,7 +59,9 @@ export async function signup() {
     const f = ev.target, btn = f.querySelector('button');
     btn.disabled = true;
     try {
-      S.me = await api('/api/register', 'POST', { username: f.u.value, password: f.p.value, email: f.m.value, cart: S.cart });
+      await api('/api/signup', 'POST', { username: f.u.value, password: f.p.value, email: f.m.value, cart: S.cart });
+      await signIn(f.u.value, f.p.value);
+      S.me = await api('/api/me');
       S.cart = []; saveCart();
       enterApp();
     } catch (e) { $('#e').textContent = e.message; btn.disabled = false; }

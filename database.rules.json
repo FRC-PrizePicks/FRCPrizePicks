@@ -1,0 +1,21 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "gamestate": {
+      ".read": false,
+      ".write": false
+    },
+    "robotimages": { ".read": false, ".write": false },
+    "meta": { ".read": false, ".write": false },
+    "usernames": { ".read": false, ".write": false },
+    "presence": { ".read": false, ".write": false },
+    "locks": { ".read": false, ".write": false }
+  }
+}
