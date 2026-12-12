@@ -1,146 +1,145 @@
 # FPP Fantasy
 
-FRC fantasy esports game. Runs fully locally — a small Node backend serves
-the `public/` client and a `/api/*` JSON API, with all state in a local SQLite file
-(`game.db`). No external services required.
-
-When you want multiplayer again, run the server on an always-on host and
-point the database env vars at a hosted libSQL-compatible database — the
-same code works unchanged.
+FRC fantasy esports game. Runs on **Vercel (Hobby)** as static files plus one
+serverless function, with **Firebase Realtime Database** for state and
+**Firebase Authentication** (email/password) for accounts. Everything stays on
+free tiers — no Cloud Functions, Firestore, or billing required.
 
 ## Stack
 
-- `server.js`: Node `http` server. Serves the client from `public/`, handles all
-  `/api/*` routes, Argon2id password hashing (`hash-wasm`), session cookies
-- `public/`: the game client. Plain ES modules, no build step
-- Database: SQLite via `@libsql/client`. Local `file:./game.db` by default;
-  set `DB_URL` / `DB_AUTH_TOKEN` to any hosted
-  libSQL-compatible DB when you want shared state. Same code, just
-  different env vars.
+- `public/` — the game client. Plain ES modules, no build step, no framework.
+  Firebase JS SDK loaded from the CDN (`public/js/firebase.js`).
+- `api/[...route].js` — single Vercel serverless function (CommonJS) that
+  dispatches all `/api/*` routes.
+- `lib/` — shared server code (not routable): `firebase.js` (Admin SDK init),
+  `state.js` (RTDB lock + load/tick/persist), `game.js` (game logic + routes),
+  `discord.js`, `http.js`, `userio.js`, `validate.js`.
+- Database: **Firebase Realtime Database**, accessed only from server code via
+  the Admin SDK. The browser never writes to RTDB.
+- Auth: **Firebase Auth**. Login is by username, mapped to a synthetic
+  non-deliverable email (`<username>@fpp.invalid`); the client sends
+  `Authorization: Bearer <ID token>` on every API call.
 
-## Client structure
+## Architecture notes
+
+- The whole game document (robots, events, season, points, history) is stored
+  as **one JSON string** at `/gamestate` — RTDB never sees the inner structure,
+  so arrays and sparse objects survive intact.
+- User profiles live at `/users/{uid}`; `/usernames/{lower}` is a uniqueness
+  index reserved by transaction during signup.
+- `/presence/{uid}` holds last-seen timestamps for the "active player" dot.
+- There is no background tick anymore. Every API request acquires a short-lived
+  RTDB lock (`/locks/gamestate`), loads the world, runs the same event tick the
+  old `setInterval` ran, handles the route, and writes back only diffs. This
+  preserves the old single-process semantics — match phases, finalizing,
+  Discord pings and token awards all still happen exactly once.
+- Discord webhook calls are **awaited** (3s timeout) before the response is
+  sent, because serverless instances can freeze as soon as a response ends.
+
+## RTDB layout
 
 ```
-public/
-  index.html          shell: top bar, rail, tab bar, loading screen
-  css/                tokens, base, shell, components, robot, match, loader
-  fonts/              Big Shoulders Display + Hanken Grotesk (OFL, self-hosted)
-  assets/mark.svg     FPP mark / favicon
-  audio/              FRC match sound files
-  js/
-    main.js           boot
-    router.js         hash router
-    core/             state, api, dom, actions (data-act delegation), format
-    data/             rules tables (traits, strategies, statuses)
-    ui/               nav, robot plate, toast, modal, loader, icons
-    audio/            match sound playback + phase tracker
-    live/             polling and countdown loop
-    pages/            shop, auth, home, robot, profile, districts, rules
-      event/          signup, match, schedule, selection, playoffs, result
-      mod/            moderator page, alliance editor, robot form, actions
+/gamestate            JSON string: { robots, events, season, seasons, points, history, seq, testSeq }
+/users/{uid}          { username, email, division, tokens, inventory[], friends[], awards[], joined, mod, test, discord, createdAt }
+/usernames/{lower}    uid  (uniqueness index — server-only)
+/presence/{uid}       last-seen ms timestamp
+/locks/gamestate      { holder, expires }  (mutex)
 ```
 
-Design rules live in `DESIGN.md` (the Anodize system) and product context in
-`PRODUCT.md`.
+Security rules (`database.rules.json`): deny-all by default. Signed-in users
+may **read** their own `/users/{uid}` node and the shared `/gamestate` doc;
+nothing is client-writable. Deploy with `firebase deploy --only database`
+(requires `firebase.json` + `database.rules.json`, both in this repo).
 
-## Match sounds
+## One-time setup
 
-Players who are signed up for an event hear the FRC field sounds from
-`public/audio/` while they watch it:
+1. **Firebase** (Spark plan is fine):
+   - Create a project → add a **Web app** → copy the web config into
+     `public/firebase-config.js`.
+   - Enable **Authentication → Sign-in method → Email/Password**.
+   - Create a **Realtime Database** (any region) → copy its URL.
+   - Project settings → Service accounts → **Generate new private key** → put
+     `project_id`, `client_email`, `private_key` into env vars (below).
+2. **Vercel**: import the repo. Set env vars for Production, Preview and
+   Development (see table). `public/` deploys as static files; `api/` becomes
+   the function automatically.
+3. **Deploy DB rules**: `firebase deploy --only database` (or paste
+   `database.rules.json` into the RTDB rules editor).
 
-| Moment | File |
+## Environment variables
+
+| Name | Purpose |
 |---|---|
-| Match start (auto begins) | `frc-start-sound.mp3` |
-| Auto end | `frc-sonar.mp3` |
-| Teleop start | `frc-resume.mp3` |
-| Endgame | `frc-warning.mp3` |
-| Match end | `frc-end.mp3` |
+| `FIREBASE_PROJECT_ID` | service account project id |
+| `FIREBASE_CLIENT_EMAIL` | service account client email |
+| `FIREBASE_PRIVATE_KEY` | service account key; literal `\n` sequences are converted to real newlines |
+| `FIREBASE_DATABASE_URL` | RTDB URL (`https://….firebasedatabase.app`) |
+| `TIME_SCALE` | game clock multiplier (testing; default `1`) |
+| `MOD_USERNAME` | username granted mod on signup (default: first account) |
+| `DISCORD_WEBHOOK_URL` | Discord webhook for event/match notifications (unset = off) |
+| `DISCORD_MENTION` | optional mention prefix, e.g. `@here` |
+| `SITE_URL` | public URL used for links inside Discord notifications |
 
-The teleop sound waits for the auto-end sound to finish so they don't overlap.
-Browsers block audio until the first tap, and there is a mute toggle in the
-top bar. To swap a sound, replace the file or change its name in
-`public/js/audio/synth.js`.
+The same public web config goes in `public/firebase-config.js` — it is not a
+secret. The service-account values and Discord webhook are server-only and
+must never be committed or shipped to `public/`.
 
-## Local dev
+## Local development
 
-Requires **Node.js 18+**. No database setup needed for local play.
+Requires **Node.js 18+** and the [Vercel CLI](https://vercel.com/docs/cli).
 
 ```sh
-git clone https://github.com/Bhanu-Vanukuri/FRCPrizePicks.git
-cd FRCPrizePicks
 pnpm install
-pnpm start          # → http://localhost:3000
+vercel link            # once, to attach the project (or `vercel` to create one)
+vercel env pull        # writes .env.local from the project's env vars
+pnpm dev               # → http://localhost:3000 (vercel dev)
 ```
 
-With no `.env` file, the server creates a local `./game.db` SQLite file
-automatically and seeds the robot roster on first boot. Open
-http://localhost:3000, register an account — **the first account you
-create becomes the moderator** (see `/mod` in the app). That's it.
+For local dev, point env vars at a **separate Firebase project or the RTDB/Auth
+emulators** — never share the production database (state is cached per request
+and the lock assumes one writer at a time; emulators avoid that entirely).
 
-To run again later: `pnpm start` from the repo folder. Delete `game.db`
-to wipe all local accounts and game state.
+`test-smoke.js` runs the API against an in-memory fake Firebase — useful for
+verifying changes without any Firebase project:
 
-### Optional: `.env`
-
-Copy `.env.example` to `.env` to customize. Useful vars:
-
-| Var | Default | Purpose |
-|---|---|---|
-| `PORT` | `3000` | HTTP listen port |
-| `TIME_SCALE` | `1` | Game clock multiplier — `<1` slows all match/selection timers for testing |
-| `MOD_USERNAME` | first account | Username that gets mod on register |
-| `DB_URL` + `DB_AUTH_TOKEN` | `file:./game.db` | Point at a hosted DB instead of the local file |
-| `DISCORD_WEBHOOK_URL` | off | Discord webhook for event/match/strategy pings |
-| `DISCORD_MENTION` | off | Optional mention prefix, e.g. `@here` |
-| `SITE_URL` | — | Public URL used for links inside Discord notifications |
-
-**Hosted DB caution:** if you point local dev at a shared DB, use a *separate
-dev database* — never the production one. The server caches all users and
-game state in memory, so two running servers on the same DB will clobber
-each other's writes.
-
-### Test accounts
-
-Moderators can bulk-create test accounts (password `test1234`) and sign
-them up to events from the **Moderator** page — handy for testing full
-events without real players.
-
-## Multiplayer later (optional)
-
-Local play needs nothing here. When you're ready for shared state again:
-
-1. Run the server on an always-on host (any Node host — a VM, Railway, Fly,
-   etc.). **Do not use GitHub Pages** — it's static-only and can't run the
-   server.
-2. Set `DB_URL` / `DB_AUTH_TOKEN` to any hosted
-   libSQL-compatible database, or just leave them unset and the server uses
-   a local `game.db` on the host's disk.
-
-The schema (`users`, `user_auth`, `sessions`, `gamestate`) is created
-automatically on first boot — no migrations to run.
+```sh
+node test-smoke.js
+```
 
 ## Accounts & security
 
-- Passwords hashed with **Argon2id** (PHC-encoded, random 16-byte salt) — never
-  stored or logged in plaintext.
-- All SQL is parameterized; unique-constraint violations return safe,
-  non-revealing errors (`Invalid username or password`).
-- Sessions: 192-bit random tokens in the `sessions` table, 30-day expiry,
-  `HttpOnly; SameSite=Lax` cookie.
-- Schema runs with `PRAGMA foreign_keys = ON` (cascade deletes) and WAL journal
-  mode where supported.
+- Passwords are handled entirely by **Firebase Auth** (email/password). The
+  game never sees or stores passwords.
+- Login identifier is a **username**, mapped to `<username>@fpp.invalid` — a
+  reserved, non-deliverable domain. Consequence: **there is no
+  password-reset-by-email**; users must know their password (mod can delete
+  test accounts; contact the mod for account recovery).
+- API auth is `Authorization: Bearer <Firebase ID token>` verified server-side
+  with `verifyIdToken()`. No cookies, no CSRF surface.
+- Signup is server-side (`POST /api/signup`): the username index is reserved
+  in an RTDB transaction **before** the Firebase Auth user is created, and
+  any failure rolls back (releases the name, deletes the auth user).
+- All RTDB writes go through the Admin SDK. Browser rules allow read-only
+  access to your own user node and the shared game doc.
 
-## Env vars
+## Removed vs. old architecture
 
-See `.env.example`. Summary:
+- `server.js`, `@libsql/client`, `hash-wasm` (Argon2id), `dotenv`, cookie
+  sessions and the `sessions`/`user_auth` tables are gone.
+- `/api/login` and `/api/logout` are gone — Firebase Auth owns sessions
+  client-side (`signInWithEmailAndPassword`, `signOut`, persisted in the
+  browser).
+- `/api/register` is now `POST /api/signup` (same fields: `username`,
+  `password`, `email`, `cart`).
+- The 400 ms `setInterval` game tick is replaced by the per-request locked
+  tick described above; the old "only one server instance" caveat is gone —
+  the RTDB lock makes concurrent instances safe.
 
-| Var | Default | Purpose |
-|---|---|---|
-| `PORT` | `3000` | HTTP listen port |
-| `TIME_SCALE` | `1` | Game clock multiplier (testing) |
-| `MOD_USERNAME` | first account | Username granted mod on register |
-| `DB_URL` | `file:./game.db` | Optional hosted DB URL (`libsql://...`) — unset = local file |
-| `DB_AUTH_TOKEN` | — | Hosted DB auth token (not needed for `file:`) |
-| `DISCORD_WEBHOOK_URL` | — | Discord webhook for match/event notifications (unset = off) |
-| `DISCORD_MENTION` | — | Optional mention prepended to notifications, e.g. `@here` |
-| `SITE_URL` | — | Public URL used for event links in notifications |
+## Free-tier limits
+
+- **Vercel Hobby**: serverless functions, 60 s max duration per request
+  (bulk test-account creation is batched to fit).
+- **Firebase Spark RTDB**: ~100 simultaneous connections and 1 GB stored /
+  10 GB/month downloaded — fine for a small group of players; the game doc is
+  a single JSON string so reads stay cheap, but very large `history` arrays
+  will grow it over a long season.

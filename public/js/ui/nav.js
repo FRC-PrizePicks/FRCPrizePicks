@@ -6,6 +6,7 @@ import { on } from '../core/actions.js';
 import { tokens } from '../core/format.js';
 import { icon } from './icons.js';
 import { isMuted, setMuted, unlock, play } from '../audio/synth.js';
+import { signOutUser } from '../firebase.js';
 
 let moreOpen = false;
 export const closeMore = () => { moreOpen = false; };
@@ -57,7 +58,7 @@ export function nav() {
 export async function refreshMe() { S.me = await api('/api/me'); nav(); }
 
 on('logout', async () => {
-  await api('/api/logout', 'POST');
+  try { await signOutUser(); } catch (e) { /* local sign-out anyway */ }
   S.me = null; moreOpen = false;
   location.hash = '#/login';
   nav();
