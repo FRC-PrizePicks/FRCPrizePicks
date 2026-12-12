@@ -8,7 +8,6 @@ const http = require('../../lib/http');
 const { flushNotifies } = require('../../lib/discord');
 
 module.exports = async (req, res) => {
-  http.begin();
   const url = new URL(req.url || '/', 'http://localhost');
   const p = url.pathname;
   try {
@@ -21,12 +20,12 @@ module.exports = async (req, res) => {
       res.writeHead(200, { 'Content-Type': img.type, 'Cache-Control': 'max-age=60', 'X-Content-Type-Options': 'nosniff' });
       return res.end(img.raw);
     }
+    let r;
     try {
-      await st.withState(ctx => game.handleApi(req, res, url, ctx));
+      r = await st.withState(ctx => game.handleApi(req, res, url, ctx));
     } finally {
       await flushNotifies().catch(() => {});
     }
-    const r = http.takeReply();
     if (r && r.raw) {
       res.writeHead(r.code, { 'Content-Type': r.type, 'X-Content-Type-Options': 'nosniff' });
       return res.end(r.raw);

@@ -3,9 +3,11 @@
 // lib/state.js + lib/game.js + api handler end to end. Not part of the app.
 const path = require('path');
 const ROOT = __dirname;
+process.env.TIME_SCALE = '600'; // compress match/selection timers so the event lifecycle finishes in seconds
 
 // ---------- fake RTDB ----------
 const store = {};
+const rootUpdates = []; // payloads written through ref().update() at the RTDB root
 const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
 const keys = p => p.split('/').filter(Boolean);
 const getAt = p => keys(p).reduce((o, k) => (o == null ? o : o[k]), store);
@@ -17,7 +19,7 @@ function setAt(p, v) {
 const makeRef = p => ({
   get: async () => ({ val: () => clone(getAt(p)), exists: () => getAt(p) !== undefined }),
   set: async v => setAt(p, v === undefined ? null : v),
-  update: async obj => { for (const k in obj) setAt(p + '/' + k, obj[k]); },
+  update: async obj => { if (p === '') rootUpdates.push(clone(obj)); for (const k in obj) setAt(p + '/' + k, obj[k]); },
   remove: async () => setAt(p, null),
   child: c => makeRef(p + '/' + c),
   transaction: async fn => {
@@ -28,7 +30,7 @@ const makeRef = p => ({
     return { committed: true };
   }
 });
-const fakeRtdb = { ref: p => makeRef(p) };
+const fakeRtdb = { ref: p => makeRef(p || '') };
 
 // ---------- fake Auth ----------
 let seq = 0; const authUsers = {}; const byEmail = {};
@@ -45,14 +47,12 @@ require.cache[fbPath] = { id: fbPath, filename: fbPath, loaded: true, exports: {
 
 const st = require(path.join(ROOT, 'lib', 'state.js'));
 const game = require(path.join(ROOT, 'lib', 'game.js'));
-const http = require(path.join(ROOT, 'lib', 'http.js'));
 
 // ---------- request harness ----------
 async function call(method, url, body, token) {
   const req = { method, url, headers: token ? { authorization: 'Bearer ' + token } : {}, body };
   const res = { code: 0, headers: {}, body: null, writeHead(c, h) { this.code = c; this.headers = h || {}; }, end(b) { this.body = b; } };
   const u = new URL(url, 'http://x');
-  http.begin();
   let reply;
   try {
     if (u.pathname === '/api/ping') return { code: 200, json: { ok: true } };
@@ -61,9 +61,8 @@ async function call(method, url, body, token) {
   } catch (e) {
     return { code: e.code || 500, json: { error: e.message } };
   }
-  const r = http.takeReply();
-  if (r && r.raw) return { code: r.code, raw: r.raw };
-  return { code: r ? r.code : 500, json: r ? r.obj : null };
+  if (reply && reply.raw) return { code: reply.code, raw: reply.raw };
+  return { code: reply ? reply.code : 500, json: reply ? reply.obj : null };
 }
 const j = r => r.json;
 let pass = 0, fail = 0;
@@ -122,10 +121,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const bobMod = await call('POST', '/api/mod/events', { name: 'X', division: 'Newton', startAt: 1 }, bob);
   ok('non-mod 403', bobMod.code === 403, bobMod);
 
-  // signups: alice + 5 test accounts to reach 6
+  // signups: alice + 17 test accounts = 18 entries -> 6 alliances in playoffs
   await call('POST', `/api/events/${eid}/signup`, { robotId: affordable[0].id }, alice);
-  const t1 = await call('POST', '/api/mod/test-accounts', { count: 5, division: su.json.division }, alice);
-  ok('test accounts created', t1.code === 200 && t1.json.created.length === 5, t1.json && t1.json.created.length);
+  const t1 = await call('POST', '/api/mod/test-accounts', { count: 17, division: su.json.division }, alice);
+  ok('test accounts created', t1.code === 200 && t1.json.created.length === 17, t1.json && t1.json.created.length);
   // sign them up with a robot they actually own
   for (const acc of t1.json.created) {
     const us = await call('GET', '/api/users?q=' + acc.username, null, alice);
@@ -146,7 +145,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   // gamestate stored as string
   ok('gamestate is string', typeof store.gamestate === 'string' && store.gamestate.length > 100);
   ok('users node exists', !!store.users && !!store.users[alice] && store.users[alice].username === 'Alice');
-  ok('usernames index', store.usernames && Object.keys(store.usernames).length === 2 + 5, store.usernames && Object.keys(store.usernames).length);
+  ok('usernames index', store.usernames && Object.keys(store.usernames).length === 2 + 17, store.usernames && Object.keys(store.usernames).length);
 
   // delete a test account that is NOT in the live event (mid-event deletes are skipped)
   const t2 = await call('POST', '/api/mod/test-accounts', { count: 1, division: su.json.division }, alice);
@@ -156,6 +155,48 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   // friends
   const fr = await call('POST', '/api/friends', { username: 'bob_2' }, alice);
   ok('friend add', fr.code === 200, fr);
+
+  // robot images: bytes live at /robotimages/{id}; the game doc keeps only a flag
+  const imgB64 = Buffer.from('fake-png-bytes').toString('base64');
+  const nr = await call('POST', '/api/mod/robots', { number: 7777, rank: 'F', image: 'data:image/png;base64,' + imgB64 }, alice);
+  ok('mod create robot with image', nr.code === 200 && nr.json.id, nr);
+  const rid = nr.json.id;
+  ok('robotimages node written', !!(store.robotimages && store.robotimages[rid] && store.robotimages[rid].includes(imgB64)));
+  ok('gamestate carries no image bytes', typeof store.gamestate === 'string' && !store.gamestate.includes(imgB64));
+  const ri = await call('GET', `/api/robot-image/${rid}`);
+  ok('robot-image endpoint serves bytes', ri.code === 200 && ri.raw && ri.raw.toString() === 'fake-png-bytes', ri.code);
+  await call('PUT', `/api/mod/robots/${rid}`, { number: 7777, rank: 'F', image: '' }, alice);
+  const rr = await call('GET', `/api/robots/${rid}`, null, alice);
+  ok('robot image flag cleared', rr.json && rr.json.robot && rr.json.robot.image === false, rr.json && rr.json.robot && rr.json.robot.image);
+  const ri2 = await call('GET', `/api/robot-image/${rid}`);
+  ok('robot-image gone after clear', ri2.code !== 200, ri2.code);
+
+  // drive the event through quals -> selection -> playoffs -> complete. Every
+  // poll is a separate withState/loadWorld cycle, so playoff matches finalize
+  // across JSON round-trips — the po.cur/po.matches relink must preserve scores.
+  let view = null, sawPlayoffs = false, done = false;
+  for (let i = 0; i < 1500 && !done; i++) {
+    view = await call('GET', `/api/events/${eid}`, null, alice);
+    if (view.code !== 200) break;
+    if (view.json.status === 'playoffs') sawPlayoffs = true;
+    if (view.json.status === 'complete') done = true;
+    else await new Promise(r => setTimeout(r, 120));
+  }
+  ok('event reached playoffs', sawPlayoffs, view && view.json.status);
+  ok('event completed', done, view && view.json.status);
+
+  const poMatches = (view && view.json.playoffs && view.json.playoffs.matches) || [];
+  const fin = poMatches.find(m => !m.auto && m.red_s !== null && m.red_s !== undefined);
+  ok('playoff bracket shows score', !!fin, poMatches.map(m => ({ l: m.label, rs: m.red_s, auto: m.auto })));
+  if (fin) {
+    const md = await call('GET', `/api/events/${eid}/match/${fin.id}`, null, alice);
+    ok('match details endpoint returns result', md.code === 200 && md.json && md.json.result && md.json.result.red && typeof md.json.result.red.score === 'number', md.code);
+  }
+
+  // atomic persist: gamestate + meta/rev + changed user profiles in ONE update
+  const atomic = rootUpdates.find(w => w['gamestate'] !== undefined && w['meta/rev'] !== undefined && Object.keys(w).some(k => k.startsWith('users/')));
+  ok('atomic persist: gamestate+rev+users in one update', !!atomic);
+  ok('meta/rev persisted', typeof (store.meta || {}).rev === 'number' && store.meta.rev > 0, store.meta);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
