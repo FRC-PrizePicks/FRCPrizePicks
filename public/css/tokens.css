@@ -1,0 +1,101 @@
+/* Design tokens. Source of truth: /DESIGN.md (Anodize). */
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+  src: url("/fonts/big-shoulders-display.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/hanken-grotesk.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: dark;
+
+  /* surfaces: black-anodized aluminium, faint cool tint */
+  --ground: #0d0f11;
+  --plate: #14171a;
+  --plate-2: #1b1f23;
+  --plate-3: #232830;
+  --inset: #0a0b0d;
+  --line: rgb(230 235 239 / 0.09);
+  --line-2: rgb(230 235 239 / 0.18);
+
+  /* ink */
+  --ink: #e8ecef;
+  --ink-2: #aab3ba;
+  --ink-3: #8a949b;
+
+  /* chrome accent: yours, primary, focus */
+  --accent: #ff7a1f;
+  --accent-ink: #14100b;
+
+  /* alliances */
+  --red: #d93a40;
+  --red-ink: #ff8a8e;
+  --red-wash: rgb(217 58 64 / 0.12);
+  --blue: #2f6de0;
+  --blue-ink: #8db2ff;
+  --blue-wash: rgb(47 109 224 / 0.14);
+
+  /* state */
+  --ok: #3cc9a4;
+  --ok-wash: rgb(60 201 164 / 0.12);
+
+  /* tier dyes */
+  --tier-s: #e8b94a;
+  --tier-a: #3cc9a4;
+  --tier-b: #5b9bff;
+  --tier-c: #a184f2;
+  --tier-d: #e276b0;
+  --tier-f: #b9c1c8;
+  --on-dye: #0c0e10;
+
+  /* type */
+  --display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --text: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-15: 0.9375rem;
+  --fs-17: 1.0625rem;
+  --fs-20: 1.25rem;
+  --fs-24: 1.5rem;
+  --fs-32: 2rem;
+  --fs-44: 2.75rem;
+  --fs-64: 4rem;
+
+  /* space (4px grid) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+  --s12: 48px;
+  --s16: 64px;
+
+  /* shape */
+  --r-control: 6px;
+  --r-plate: 8px;
+  --r-modal: 12px;
+  --chamfer: 12px;
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t-mid: 200ms;
+  --t-slow: 320ms;
+
+  /* layout */
+  --rail-w: 232px;
+  --topbar-h: 56px;
+  --tabbar-h: 60px;
+  --content-max: 1200px;
+}

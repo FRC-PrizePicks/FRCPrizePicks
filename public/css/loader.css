@@ -1,0 +1,42 @@
+/* Sign-in loading screen: the FPP plate etches itself in, "Loading" with bouncing dots bottom right. */
+#loader {
+  position: fixed; inset: 0; z-index: 200; background: var(--ground);
+  display: grid; place-items: center;
+  opacity: 1; transition: opacity 420ms var(--ease);
+}
+#loader[data-state="in"] { transition-duration: 160ms; }
+#loader[data-state="out"] { opacity: 0; pointer-events: none; }
+#loader[hidden] { display: none !important; }
+
+.loader-mark { width: 112px; height: 112px; color: var(--ink); overflow: visible; }
+.loader-mark .outline { fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: miter; stroke-miterlimit: 10; stroke-dasharray: 124; stroke-dashoffset: 124; }
+.loader-mark .body { fill: var(--ink); fill-opacity: 0; fill-rule: evenodd; }
+#loader.run .loader-mark .outline { animation: etch 900ms var(--ease) forwards; }
+#loader.run .loader-mark .body { animation: fill-in 420ms var(--ease) 700ms forwards; }
+@keyframes etch { to { stroke-dashoffset: 0; } }
+@keyframes fill-in { to { fill-opacity: 1; } }
+
+.loader-status {
+  position: absolute; right: var(--s8); bottom: var(--s8);
+  display: flex; align-items: baseline; gap: 1px;
+  font-family: var(--display); font-weight: 600; font-size: var(--fs-24); color: var(--ink-2);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.loader-status .dots { display: inline-flex; gap: 3px; margin-left: 3px; }
+.loader-status .dots i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-2); }
+#loader.run .dots i { animation: hop 900ms var(--ease) infinite; }
+#loader.run .dots i:nth-child(2) { animation-delay: 140ms; }
+#loader.run .dots i:nth-child(3) { animation-delay: 280ms; }
+@keyframes hop { 0%, 55%, 100% { transform: translateY(0); } 25% { transform: translateY(-9px); } }
+
+.loader-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+#loader.run .loader-bar { animation: bar var(--loader-ms, 3000ms) linear forwards; }
+@keyframes bar { to { transform: scaleX(1); } }
+
+@media (max-width: 899px) { .loader-status { right: var(--s5); bottom: var(--s6); } }
+@media (prefers-reduced-motion: reduce) {
+  /* the global reduced-motion rule collapses durations; show the finished state */
+  .loader-mark .outline { stroke-dashoffset: 0; }
+  .loader-mark .body { fill-opacity: 1; }
+  .loader-bar { transform: scaleX(1); }
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0d0f11">
+  <meta name="description" content="Fantasy esports for FRC robots. Build a roster, pick a strategy for each match, and climb the district standings.">
+  <title>FPP Fantasy</title>
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/big-shoulders-display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/shell.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/robot.css">
+  <link rel="stylesheet" href="/css/match.css">
+  <link rel="stylesheet" href="/css/loader.css">
+  <noscript><style>#loader { display: none; }</style></noscript>
+</head>
+<body>
+  <div id="loader" class="run" data-state="in" role="status" aria-live="polite" aria-label="Loading" style="--loader-ms: 1000ms">
+    <svg class="loader-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <path class="outline" d="M0 0h23l9 9v23H0z"/>
+      <path class="body" d="M0 0h23l9 9v23H0zM8 7h16v5H13v2.5h8v5h-8V25H8z"/>
+    </svg>
+    <div class="loader-status"><span>Loading</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+    <div class="loader-bar"></div>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="FPP Fantasy home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 0h23l9 9v23H0zM8 7h16v5H13v2.5h8v5h-8V25H8z"/></svg>
+      FPP <span>Fantasy</span>
+    </a>
+    <span class="sp"></span>
+    <button id="sound" class="sound-btn ghost" data-act="sound" aria-pressed="true" hidden></button>
+    <span id="tok"></span>
+  </header>
+  <nav id="rail" class="rail" aria-label="Main"></nav>
+  <main id="app" tabindex="-1"></main>
+  <nav id="tabbar" class="tabbar" aria-label="Main"></nav>
+  <div id="sheet"></div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
