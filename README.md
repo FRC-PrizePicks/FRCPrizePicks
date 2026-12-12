@@ -68,8 +68,8 @@ Requires **Node.js 18+**. No database setup needed for local play.
 ```sh
 git clone https://github.com/Bhanu-Vanukuri/FRCPrizePicks.git
 cd FRCPrizePicks
-npm install
-npm start          # → http://localhost:3000
+pnpm install
+pnpm start          # → http://localhost:3000
 ```
 
 With no `.env` file, the server creates a local `./game.db` SQLite file
@@ -77,7 +77,7 @@ automatically and seeds the robot roster on first boot. Open
 http://localhost:3000, register an account — **the first account you
 create becomes the moderator** (see `/mod` in the app). That's it.
 
-To run again later: `npm start` from the repo folder. Delete `game.db`
+To run again later: `pnpm start` from the repo folder. Delete `game.db`
 to wipe all local accounts and game state.
 
 ### Optional: `.env`
