@@ -9,7 +9,7 @@ free tiers — no Cloud Functions, Firestore, or billing required.
 
 - `public/` — the game client. Plain ES modules, no build step, no framework.
   Firebase JS SDK loaded from the CDN (`public/js/firebase.js`).
-- `api/[...route].js` — single Vercel serverless function (CommonJS) that
+- `api/index.js` — single Vercel serverless function (CommonJS; `vercel.json` rewrites every `/api/*` path to it) that
   dispatches all `/api/*` routes.
 - `lib/` — shared server code (not routable): `firebase.js` (Admin SDK init),
   `state.js` (RTDB lock + load/tick/persist), `game.js` (game logic + routes),
