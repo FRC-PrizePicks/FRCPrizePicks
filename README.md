@@ -83,6 +83,7 @@ Environment Variables) for Production, Preview and Development — there is no
 | `DISCORD_WEBHOOK_URL` | Discord webhook for event/match notifications (unset = off) |
 | `DISCORD_MENTION` | optional mention prefix, e.g. `@here` |
 | `SITE_URL` | public URL used for links inside Discord notifications |
+| `TBA_API_KEY` | The Blue Alliance API key for the mod robot-form team lookup (server-only; unset = lookup disabled) |
 
 For local overrides, create a gitignored `.env` / `.env.local` — but prefer
 `vercel env pull`, which writes `.env.local` from the project's Development

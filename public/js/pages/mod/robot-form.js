@@ -23,6 +23,25 @@ export async function robotForm(id) {
     <label for="img">Robot card image</label><input type="file" id="img" accept="image/*"><div id="prev" class="mt">${S.page.rid && r.image ? preview(robotImg(r.id)) : ''}</div>
     <div class="row mt"><button class="primary">${S.page.rid ? 'Save changes' : 'Create robot'}</button><a href="#/mod" class="mute">Cancel</a></div></form></div>`, { enter: true });
 
+  // TBA autofill: fills only the fields TBA knows; everything stays editable.
+  const numIn = $('#f-number');
+  numIn.insertAdjacentHTML('afterend', '<button type="button" id="tba" class="ghost sm">Lookup TBA</button><div class="meta small hint" id="tbahint" hidden>Auto-filled from The Blue Alliance — review before saving</div>');
+  $('#tba').onclick = async () => {
+    const n = String(numIn.value).trim();
+    if (!/^\d{1,5}$/.test(n)) { toast('Enter a valid team number first', true); return; }
+    const btn = $('#tba'); btn.disabled = true; btn.textContent = 'Looking up…';
+    try {
+      const t = await api('/api/mod/robots/lookup?number=' + n);
+      if (t.number) numIn.value = t.number;
+      if (t.name) $('#f-name').value = t.name;
+      if (t.location) $('#f-location').value = t.location;
+      if (t.rookie) $('#f-rookie').value = t.rookie;
+      $('#tbahint').hidden = false;
+      toast('Filled from TBA');
+    } catch (e) { toast(e.message, true); }
+    btn.disabled = false; btn.textContent = 'Lookup TBA';
+  };
+
   $('#img').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     const url = URL.createObjectURL(f), im = new Image();
