@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "FPP Fantasy — FRC fantasy esports game",
   "scripts": {
-    "dev": "vercel dev"
+    "dev:vercel": "vercel dev"
   },
   "repository": {
     "type": "git",

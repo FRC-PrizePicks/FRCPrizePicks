@@ -92,7 +92,7 @@ Requires **Node.js 18+** and the [Vercel CLI](https://vercel.com/docs/cli).
 pnpm install
 vercel link            # once, to attach the project (or `vercel` to create one)
 vercel env pull        # writes .env.local from the project's env vars
-pnpm dev               # → http://localhost:3000 (vercel dev)
+vercel dev               # → http://localhost:3000
 ```
 
 For local dev, point env vars at a **separate Firebase project or the RTDB/Auth

@@ -12,3 +12,4 @@ node_modules/
 *.db-journal
 service-account*.json
 firebase-service-account*.json
+.env*
