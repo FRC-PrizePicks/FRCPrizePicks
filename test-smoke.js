@@ -30,6 +30,11 @@ const makeRef = p => ({
   child: c => makeRef(p + '/' + c),
   transaction: async fn => {
     if (p === 'locks/gamestate') lockTx++;
+    // Faithful to @firebase/database: the update fn first runs against the
+    // LOCAL event cache (usually cold -> null) and undefined aborts the
+    // transaction without any server round trip. Only a non-undefined result
+    // proceeds, where the fn re-runs against the authoritative value.
+    if (fn(null) === undefined) return { committed: false };
     const cur = clone(getAt(p));
     const out = fn(cur === undefined ? null : cur);
     if (out === undefined) return { committed: false };
@@ -119,6 +124,11 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const buyRb = affordable.find(r => r.id !== affordable[0].id);
   const buy = await call('POST', '/api/shop/buy', { robotId: buyRb.id }, alice);
   ok('shop buy', buy.code === 200 && buy.json.tokens === su.json.tokens + 9000 - priceOf(buyRb), buy.json && buy.json.tokens);
+  // Regression: releaseLock must actually delete /locks/gamestate. The mock's
+  // transaction pre-runs the update fn against a cold (null) cache like the
+  // real SDK — a `? null : undefined` release would abort locally and leave
+  // the lock orphaned until TTL (the prod 503 root cause).
+  ok('lock released after write', getAt('locks/gamestate') === undefined, getAt('locks/gamestate'));
 
   // mod creates event in alice's division
   const ev = await call('POST', '/api/mod/events', { name: 'Test Event', division: su.json.division, type: 'district', startAt: Date.now() + 3600000 }, alice);

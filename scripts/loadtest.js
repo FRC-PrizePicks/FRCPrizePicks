@@ -39,6 +39,7 @@ const RAMP = +args.ramp || 500;
 const PROBE = !!args.probe;
 const SIGNUP = !!args.signup;
 const WRITES = !!args.writes;
+const SETTLE = +args.settle || 0; // pause after provisioning, before workers start
 const EVENT_ID = args.event ? String(args.event) : null;
 let DIVISION = args.division ? String(args.division) : null;
 let API_KEY = args['api-key'] ? String(args['api-key']) : null;
@@ -54,6 +55,7 @@ function rec(label, code, ms, ok) {
 }
 const pct = (arr, p) => { if (!arr.length) return 0; const i = Math.min(arr.length - 1, Math.floor(arr.length * p)); return arr.sort((a, b) => a - b)[i]; };
 
+call._logged = new Set();
 async function call(label, method, path, body, token) {
   const t0 = performance.now();
   let code = 0, ok = false, json = null;
@@ -69,6 +71,10 @@ async function call(label, method, path, body, token) {
     try { json = txt ? JSON.parse(txt) : null; } catch (e) {}
   } catch (e) { code = 'ERR'; }
   rec(label, code, performance.now() - t0, ok);
+  if (!ok && label.startsWith('setup/') && json && json.error && !call._logged.has(label + json.error)) {
+    call._logged.add(label + json.error);
+    console.error('  !! ' + label + ' -> ' + code + ' ' + json.error);
+  }
   return { code, ok, json };
 }
 
@@ -112,7 +118,8 @@ async function playerLoop(token, idx) {
   if (WRITES && EVENT_ID) { // one signup write per player, like a real join
     const me = await call('setup/me', 'GET', '/api/me', undefined, token);
     const rb = me.json && me.json.inventory && me.json.inventory[0];
-    if (rb) await call('setup/event-signup', 'POST', `/api/events/${EVENT_ID}/signup`, { robotId: rb.id }, token);
+    const rbId = rb && (rb.id || rb);
+    if (rbId) await call('setup/event-signup', 'POST', `/api/events/${EVENT_ID}/signup`, { robotId: rbId }, token);
     joined = true;
   }
   for (;;) {
@@ -163,6 +170,7 @@ async function probeLoop(idx) {
       }
       console.log('\n' + tokens.length + ' tokens ready');
     } else tokens.push(args.token);
+    if (SETTLE) { console.log('settling ' + SETTLE + 'ms…'); await sleep(SETTLE); }
     for (let i = 0; i < PLAYERS; i++) {
       const token = tokens[i % tokens.length];
       workers.push((async () => { await sleep(i * RAMP / PLAYERS); await playerLoop(token, i); })());
