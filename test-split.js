@@ -35,7 +35,7 @@ fs.writeFileSync(after, JSON.stringify({ gamestate: hot, cold, meta: { rev: 5, w
 const out = path.join(dir, 'restored.json');
 cp.execFileSync(process.execPath, ['scripts/unsplit-gamestate.js', '--file', after, '--out', out], { encoding: 'utf8' });
 const R = JSON.parse(fs.readFileSync(out, 'utf8'));
-ok('restored export has no /cold and no crev', R.cold === undefined && R.meta.crev === undefined, R.meta);
+ok('restored export has no /cold, and crev keeps counting up', R.cold === undefined && R.meta.crev === 2, R.meta);
 ok('restored export bumps rev and wrev', R.meta.rev === 6 && R.meta.wrev === 9, R.meta);
 ok('restored export has the full doc back', Object.keys(JSON.parse(R.gamestate).events).length === 4 && JSON.parse(R.gamestate).history.length === 50);
 fs.rmSync(dir, { recursive: true, force: true });

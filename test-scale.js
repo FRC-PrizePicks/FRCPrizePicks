@@ -112,5 +112,27 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock, se
   ok('switch off after split: /gamestate stays hot only', still.history === undefined && !still.events['9001'], still.history && still.history.length);
   ok('switch off after split: /cold left as is', JSON.parse(store.cold.history).length === 300 && !!store.cold.events['9001']);
 
+  // partial rollback: old code appended 6 rows to /gamestate while /cold still
+  // exists; the next write by this code must keep both sets
+  const mixed = doc(); mixed.history = Array.from({ length: 6 }, (_, i) => ({ uid: alice, eid: '9001', mid: 'late' + i, kind: 'qual', res: 'W', mates: [], opps: [], season: 1, at: 1000 + i }));
+  store.gamestate = JSON.stringify(mixed); store.meta.rev++; store.meta.wrev++;
+  await sleep(350);
+  await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 1 }, alice);
+  const coldH = JSON.parse(store.cold.history);
+  ok('history in both places is merged, nothing dropped', coldH.length === 306 && coldH[305].mid === 'late5' && doc().history === undefined, coldH.length);
+
+  // rollback script folds /cold back, then the split is turned on again:
+  // crev must keep counting up so no warm cache sees an old snapshot as current
+  const { unsplitDoc } = require('./scripts/data-split');
+  const crevBefore = store.meta.crev;
+  const folded = unsplitDoc(store.gamestate, store.cold);
+  store.gamestate = folded.raw; delete store.cold; store.meta.crev = crevBefore + 1; store.meta.rev++; store.meta.wrev++;
+  await sleep(350);
+  process.env.COLD_SPLIT = '1';
+  await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 1 }, alice);
+  delete process.env.COLD_SPLIT;
+  ok('re-split after a rollback uses a new crev, never a reused one', store.meta.crev === crevBefore + 2, [crevBefore, store.meta.crev]);
+  ok('re-split keeps every history row', JSON.parse(store.cold.history).length === 306, JSON.parse(store.cold.history).length);
+
   done();
 })().catch(e => { console.error('HARNESS ERROR', e); process.exit(1); });

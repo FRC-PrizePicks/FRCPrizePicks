@@ -39,7 +39,7 @@ async function offline() {
   const out = Object.assign({}, all, { gamestate: r.raw });
   delete out.cold;
   out.meta = Object.assign({}, all.meta || {});
-  delete out.meta.crev;
+  out.meta.crev = (+out.meta.crev || 0) + 1; // keep counting up, never reset: warm servers cache /cold by crev
   out.meta.rev = (+out.meta.rev || 0) + 1;
   out.meta.wrev = (+out.meta.wrev || 0) + 1;
   require('fs').writeFileSync(args.out, JSON.stringify(out));
@@ -69,7 +69,7 @@ async function live() {
     await db.ref().update({
       gamestate: r.raw,
       cold: null,
-      'meta/crev': null,
+      'meta/crev': (+m.crev || 0) + 1, // keep counting up, never reset: warm servers cache /cold by crev
       'meta/rev': (+m.rev || 0) + 1,
       'meta/wrev': (+m.wrev || 0) + 1
     });

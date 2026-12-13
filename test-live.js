@@ -87,12 +87,43 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock } =
   ok('match scored after the grace', fm.final === true, fm.phase);
   ok('scored match carries both climbs', fm.climbs[alice] && fm.climbs[alice].a && fm.climbs[alice].e, fm.climbs[alice]);
   ok('scored match carries the strategy', fm.strat[alice] === 'scorer', fm.strat[alice]);
-  ok('/live node removed once scored', !(store.live && store.live[eid] && store.live[eid][mid]), store.live);
+  ok('/live keeps only a closed marker once scored', JSON.stringify(store.live[eid][mid]) === '{"closed":true}', store.live);
   const md = await call('GET', `/api/events/${eid}/match/${mid}`, null, alice);
   const mine = md.json && [...md.json.red, ...md.json.blue].find(x => x.uid === alice);
   ok('match details show the climbs', mine && mine.climb.a && mine.climb.e, mine && mine.climb);
   const side = md.json.red.some(x => x.uid === alice) ? 'red' : 'blue';
   ok('climb points in the score (15 auto + 30 L3)', md.json.result[side].climb >= 45, md.json.result[side].climb);
+
+  // ---- a climb that arrived in time but runs after scoring: refused, never a silent 200 ----
+  const after = await call('POST', `/api/events/${eid}/climb`, {}, alice, eEnd - 500);
+  ok('climb processed after scoring gets a clear error, not a 200', after.code === 409 || after.code === 400, after);
+  ok('...and nothing new lands in the closed /live node', JSON.stringify(store.live[eid][mid]) === '{"closed":true}', store.live[eid][mid]);
+
+  // ---- next match: race between an unlocked write and scoring ----
+  await setMatchClock(eid, D.q + D.a + D.t + D.e + D.g + 500); // match 1 over: the next one starts
+  await call('GET', `/api/events/${eid}`, null, alice);
+  const ev2 = doc().events[eid], m2 = ev2.quals[ev2.cur];
+  ok('next match started', ev2.cur === 1 && m2.phase === 'queue', { cur: ev2.cur, phase: m2.phase });
+  // a teammate pick (depends on fresh presence) always takes the locked path
+  const [p1, p2] = m2.red;
+  lt = stats.lockTx;
+  await call('POST', `/api/events/${eid}/strategy`, { uid: p2, strategy: 'blended' }, p1);
+  ok('strategy pick for a teammate goes through the locked path', stats.lockTx > lt, stats.lockTx - lt);
+  // a climb that commits to /live AFTER the scoring request loaded the world,
+  // but before scoring: the close transaction must still pick it up
+  await setMatchClock(eid, D.q + D.a + D.t + D.e + 2600);
+  const realDue = game.dueToScore;
+  game.dueToScore = t => {
+    const due = realDue(t);
+    if (due.length) { store.live = store.live || {}; const n = ((store.live[eid] = store.live[eid] || {})[m2.id] = store.live[eid][m2.id] || {}); (n.climbs = n.climbs || {})[p1] = { e: true }; }
+    return due;
+  };
+  await call('GET', `/api/events/${eid}`, null, alice);
+  game.dueToScore = realDue;
+  const s2 = doc().events[eid].quals[1];
+  ok('match 2 scored', s2.final === true, s2.phase);
+  ok('climb written between the world load and scoring is scored', !!(s2.climbs[p1] && s2.climbs[p1].e), s2.climbs[p1]);
+
   ok('no overlapping paths in any root update', true); // the fake throws on overlap; reaching here means none
 
   done();
