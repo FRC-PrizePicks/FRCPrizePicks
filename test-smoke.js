@@ -338,15 +338,16 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
 
   // late world install: a request that times out on a LATE read of loadWorld
   // (the post-load meta recheck) must not install its stale world over a newer
-  // committed write when it resumes. Caches are warm here, so the third meta
-  // read of the request is the final one — hanging it once exercises the fence.
+  // committed write when it resumes. loadWorld reads /meta twice (before and
+  // after the parallel load), so the second meta read of the request is the
+  // final one — hanging it once exercises the fence.
   const realRef4 = fakeRtdb.ref;
   let metaN = 0, gateFinal = false, release4;
   const gate4 = new Promise(r => { release4 = r; });
   fakeRtdb.ref = p => {
     const r = realRef4(p);
     if (p !== 'meta') return r;
-    return Object.assign({}, r, { get: () => { metaN++; return (gateFinal && metaN === 3) ? gate4.then(() => r.get()) : r.get(); } });
+    return Object.assign({}, r, { get: () => { metaN++; return (gateFinal && metaN === 2) ? gate4.then(() => r.get()) : r.get(); } });
   };
   gateFinal = true; metaN = 0;
   const lf1 = await call('POST', '/api/mod/events', { name: 'LF A', division: su.json.division, type: 'district', startAt: Date.now() + 7200000 }, alice);

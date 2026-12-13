@@ -2,6 +2,9 @@
   "framework": null,
   "buildCommand": null,
   "outputDirectory": "public",
+  "regions": [
+    "cle1"
+  ],
   "functions": {
     "api/*.js": {
       "maxDuration": 60

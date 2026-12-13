@@ -31,5 +31,25 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock, se
   const after = await call('GET', `/api/events/${eid}`, null, alice);
   ok('the next ticker catches the world up once the lock frees', after.code === 200 && doc().events[eid].quals[0].phase === 'teleop', doc().events[eid].quals[0].phase);
 
+  // ---- step 3: fewer round trips while holding the lock ----
+  // a locked write with the doc changed by someone else (cache cold for /gamestate)
+  store.meta.rev++; store.meta.wrev++; // pretend another instance wrote the doc
+  const g0 = Object.assign({}, stats.gets);
+  const w = await st.withState(async () => ({ code: 200, obj: {} }), 'test write');
+  const d = k => (stats.gets[k] || 0) - (g0[k] || 0);
+  ok('locked cycle ok', w.code === 200);
+  ok('locked load reads /meta twice, not 3-4 times', d('meta') === 2, d('meta'));
+  ok('locked load downloads the doc once', d('gamestate') === 1, d('gamestate'));
+  const g1 = Object.assign({}, stats.gets);
+  await st.withState(async () => ({ code: 200, obj: {} }), 'test write 2');
+  ok('warm locked load skips the doc download', (stats.gets.gamestate || 0) - (g1.gamestate || 0) === 0, (stats.gets.gamestate || 0) - (g1.gamestate || 0));
+
+  // lock contention: a waiting request gets the lock soon after it frees
+  store.locks = { gamestate: { holder: 'someone-else', expires: Date.now() + 30000 } };
+  setTimeout(() => { delete store.locks; }, 300);
+  const tw = Date.now();
+  await st.withState(async () => ({ code: 200, obj: {} }), 'waiter');
+  ok('waiting request picks the lock up within ~100ms of it freeing', Date.now() - tw < 450, Date.now() - tw);
+
   done();
 })().catch(e => { console.error('HARNESS ERROR', e); process.exit(1); });
