@@ -7,7 +7,7 @@ export function robotCard(r, o = {}) {
   const cost = o.price === false ? 0 : priceOf(r.rank);
   const title = `<small>Team</small>${esc(r.number)}`;
   return `<div class="rcard ${o.cls || ''}" ${o.attr || ''}>
-    <div class="pic"><span class="etch" aria-hidden="true">${esc(r.number)}</span>${r.image === false ? '' : `<img loading="lazy" src="${robotImg(r.id)}" alt="Team ${esc(r.number)} robot">`}</div>
+    <div class="pic"><span class="etch" aria-hidden="true">${esc(r.number)}</span>${r.image === true ? `<img loading="lazy" src="${robotImg(r.id)}" alt="Team ${esc(r.number)} robot">` : ''}</div>
     <div class="bd">
       <div class="head"><h3 class="num">${o.link === false ? title : `<a href="#/robot/${r.id}">${title}</a>`}</h3>${rk(r.rank)}<span class="sp"></span>${cost ? price(cost) : ''}</div>
       ${r.name ? `<p class="sub-line">${esc(r.name)}</p>` : ''}
