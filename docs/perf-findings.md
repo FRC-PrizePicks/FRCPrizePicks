@@ -193,3 +193,26 @@ Note: probe "signup" traffic is invalid-credential POSTs that still run a
 full locked cycle (auth verify + reject) — p50 6.7s is queue depth behind
 44 simultaneous locked requests at ~180ms/cycle, not a regression. Phase 2
 group commit is what collapses that queue.
+
+## Isolated-DB load test (RTDB + Auth emulators, TIME_SCALE=60)
+
+Setup: firebase emulators (database :9000, auth :9099, project
+frcprizepicks-emu), app served locally on :3101, 44 workers, 70-75s runs.
+
+Run A (event started mid-run -> live tick storm at 60x):
+- GET /api/events/:id  n=1672  p50=5ms   p95=63ms  p99=107ms  0 errors
+- GET /api/me           n=660   p50=5ms   p95=57ms  p99=99ms   0 errors
+- 44 signups            p50=31ms p95=58ms  0x503
+
+Run B (44 event-join writes burst + 44 signups):
+- setup/event-signup    n=44    p50=5ms   p95=19ms  p99=23ms   28x200,16x400(cap)
+- setup/signup          n=44    p50=27ms  p95=54ms  0x503
+- reads during live event: p95 <= 90ms, 0x503
+
+PERF_LOCK on emulator: locked cycle ~3-8ms (ops 5-6, load ~1-3ms),
+lockWait ~0-2ms, rel=committed on every cycle.
+
+Extrapolation to prod RTDB (~15-25ms/op, measured ~150-215ms/cycle):
+the same 44-write burst serializes to ~7-9s for the last waiter — under
+the 13s lock budget (0x503 expected) but p99 ~8s > 3s target. Phase 2
+group commit collapses it to ~1-2 cycles.
