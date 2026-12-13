@@ -24,20 +24,28 @@ function setAt(p, v) {
 }
 const makeRef = p => ({
   get: async () => ({ val: () => clone(getAt(p)), exists: () => getAt(p) !== undefined }),
-  set: async v => setAt(p, v === undefined ? null : v),
-  update: async obj => { if (p === '') rootUpdates.push(clone(obj)); for (const k in obj) setAt(p + '/' + k, obj[k]); },
-  remove: async () => setAt(p, null),
+  set: async v => { setAt(p, v === undefined ? null : v); for (const k in txCache) delete txCache[k]; },
+  update: async obj => { if (p === '') rootUpdates.push(clone(obj)); for (const k in obj) setAt(p + '/' + k, obj[k]); for (const k in txCache) delete txCache[k]; },
+  remove: async () => { setAt(p, null); for (const k in txCache) delete txCache[k]; },
   child: c => makeRef(p + '/' + c),
   transaction: async fn => {
     if (p === 'locks/gamestate') lockTx++;
+    // Faithful to @firebase/database: the update fn first runs against the
+    // local event cache (no listeners => only this client's own prior writes),
+    // and returning undefined aborts locally WITHOUT contacting the server.
+    // Only a non-undefined local result proceeds to the server re-run.
+    const local = txCache[p];
+    if (fn(local === undefined ? null : clone(local)) === undefined) return { committed: false };
     const cur = clone(getAt(p));
     const out = fn(cur === undefined ? null : cur);
     if (out === undefined) return { committed: false };
     setAt(p, out);
+    txCache[p] = clone(out);
     return { committed: true };
   }
 });
 let lockTx = 0; // RTDB lock transactions (acquire/release/heartbeat)
+const txCache = {}; // per-path local event cache for transaction pre-runs
 const fakeRtdb = { ref: p => makeRef(p || '') };
 
 // ---------- fake Auth ----------
@@ -119,6 +127,9 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const buyRb = affordable.find(r => r.id !== affordable[0].id);
   const buy = await call('POST', '/api/shop/buy', { robotId: buyRb.id }, alice);
   ok('shop buy', buy.code === 200 && buy.json.tokens === su.json.tokens + 9000 - priceOf(buyRb), buy.json && buy.json.tokens);
+  // regression: releaseLock must actually delete /locks/gamestate — the SDK
+  // aborts locally on undefined, so a cold cache used to orphan the lock
+  ok('lock node released', getAt('locks/gamestate') === undefined, getAt('locks/gamestate'));
 
   // mod creates event in alice's division
   const ev = await call('POST', '/api/mod/events', { name: 'Test Event', division: su.json.division, type: 'district', startAt: Date.now() + 3600000 }, alice);
