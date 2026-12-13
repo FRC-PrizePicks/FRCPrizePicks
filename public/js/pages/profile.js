@@ -60,8 +60,12 @@ on('discord', async () => {
 export async function playersPage() {
   app(`${pageHead('Players')}<label for="q" class="sr-only">Search players</label><input id="q" placeholder="Search by username" style="max-width:380px"><div id="res" class="grid g3 mt"></div>`, { enter: true });
   const go = async () => {
-    const list = await api('/api/users?q=' + encodeURIComponent($('#q').value));
-    $('#res').innerHTML = list.map(u => `<a class="card" href="#/player/${esc(u.username)}"><b>${esc(u.username)}</b>${fr(u.username)}${u.active ? '<i class="dot on" title="Online"></i><span class="sr-only">online</span>' : ''}<div class="mute small">${esc(u.division)}</div></a>`).join('') || '<span class="mute">No players found.</span>';
+    const q = $('#q');
+    if (!q) return;
+    const list = await api('/api/users?q=' + encodeURIComponent(q.value));
+    const res = $('#res');
+    if (!res) return; // navigated away while the request was in flight
+    res.innerHTML = list.map(u => `<a class="card" href="#/player/${esc(u.username)}"><b>${esc(u.username)}</b>${fr(u.username)}${u.active ? '<i class="dot on" title="Online"></i><span class="sr-only">online</span>' : ''}<div class="mute small">${esc(u.division)}</div></a>`).join('') || '<span class="mute">No players found.</span>';
   };
   $('#q').oninput = go;
   go();

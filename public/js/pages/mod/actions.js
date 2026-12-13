@@ -5,7 +5,7 @@ import { api } from '../../core/api.js';
 import { on } from '../../core/actions.js';
 import { toast } from '../../ui/toast.js';
 import { refreshMe } from '../../ui/nav.js';
-import { modPage } from './index.js';
+import { modPage, testAccountRow } from './index.js';
 import { registerAllianceActions } from './alliance-editor.js';
 
 registerAllianceActions(modPage);
@@ -22,6 +22,15 @@ on('mktest', async () => {
   const r = await api('/api/mod/test-accounts/create', 'POST', { count: +$('#tn').value || 1, division: $('#td').value, robotId: $('#tr').value || undefined });
   toast(r.created.length + ' test accounts created' + (r.failed ? ', ' + r.failed + ' failed' : ''));
   reload();
+});
+on('moretests', () => {
+  const tb = $('#testrows');
+  if (!tb || !S.page.tests) return;
+  const all = S.page.tests, shown = +tb.dataset.shown || 0;
+  const next = Math.min(all.length, shown + 25);
+  tb.insertAdjacentHTML('beforeend', all.slice(shown, next).map(testAccountRow).join(''));
+  tb.dataset.shown = next;
+  if (next >= all.length) { const btn = $('[data-act=moretests]'); if (btn) btn.parentElement.remove(); }
 });
 on('deltest', async el => { await api('/api/mod/test-accounts', 'DELETE', { username: el.dataset.u }); toast('Deleted'); reload(); });
 on('delall', async () => {
