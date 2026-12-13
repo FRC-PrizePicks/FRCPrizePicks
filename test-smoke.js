@@ -134,8 +134,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   await call('POST', '/api/mod/grant', { username: 'bob_2' }, alice);
   const lt0 = lockTx;
   const g1 = await call('GET', '/api/mod/test-accounts', null, bob);
-  ok('granted mod can list test accounts', g1.code === 200, g1);
-  ok('mod GET bypasses read cache (takes lock)', lockTx > lt0, lockTx - lt0);
+  ok('granted mod can list test accounts', g1.code === 200 && Array.isArray(g1.json), g1);
+  ok('mod test-account list takes no lock', lockTx === lt0, lockTx - lt0);
   await call('POST', '/api/mod/grant', { username: 'bob_2', revoke: true }, alice);
   const g2 = await call('GET', '/api/mod/test-accounts', null, bob);
   ok('revoked mod gets 403', g2.code === 403, g2);
