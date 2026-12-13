@@ -136,3 +136,60 @@ will catch it in production once enabled.
 4. To get server-side phase numbers, set `PERF_LOG=1` in Vercel env
    (Production + Preview) and re-run the probe against a preview deploy;
    `PERF_LOCK` lines will show exactly where the ~5s goes.
+
+---
+
+## Phase 1 update — root cause found and fixed
+
+The "~4.9s uncontended locked cycle" from Phase 0 was a misread: warm locked
+cycles are **~150–215ms** (lockWait ~32–60ms, load ~90ms, persist ~0.1ms,
+~5 RTDB ops; gamestate 5.6KB, users 695B, presence 136B). The real defect was
+invisible until lock-release diagnostics were added.
+
+### Root cause: releases never reached the server
+
+`@firebase/database`'s `runTransaction` evaluates the update function against
+the **local event cache first** and aborts instantly when it returns
+`undefined` — no server round trip. Nothing keeps a listener on
+`locks/gamestate`, so the local cache is almost always empty (`cur=null`).
+`releaseLock` returned `undefined` for `cur=null`, so **every release that
+hit a cold cache aborted locally and never deleted the lock** — the holder
+then sat on the lock until TTL expiry while every waiter 503'd. Same trap in
+`startHeartbeat` (silent renew failures on long requests).
+
+Proof: `PERF_LOCK` showed `rel=aborted, relSaw="null"` while a `get()`
+immediately before the transaction saw our own node (`h:true, t:true`).
+263/263 releases aborted before the fix; **263/263 committed after**.
+
+Fix (`42292d1`): return `null` (a value, not `undefined`) when local `cur`
+is absent so the transaction proceeds to the server, which re-runs the
+update fn against authoritative data — delete if the token matches, abort
+otherwise. Heartbeat returns an already-expired placeholder on cold cache
+for the same reason.
+
+### Phase 1 changes (all on `perf/phase-1`)
+
+- Bounded every external call inside the lock (`withTimeout` ~8s on Auth +
+  RTDB calls in `provisionUser`, audit paths in `handleApi`, `readBody`,
+  robot-image fetch); stage markers report where a stall happened.
+- Tick single-flight in `tryRead`.
+- Lock retry 75–225ms jittered; `LOCK_TTL` 30s→12s, `LOCK_HB` 10s→4s,
+  `LOCK_WAIT` 9s→13s (wait budget > TTL so one orphan is ridden out).
+- Trusted locked-path `loadWorld`/`fetchWorldDoc` (skip rev/wrev rechecks
+  under lock; keep urev recheck — provisioning is unlocked).
+- Lock release: inline retry + persistent background retry + the
+  local-cache fix above.
+
+### Before / after — 44 workers × 60s probe (preview, shared prod RTDB)
+
+| | before (main/phase-0) | after (perf/phase-1) |
+|---|---|---|
+| 503s | 11–16 per run | **0** |
+| client timeouts (ERR) | 12–37 | **0** |
+| locked reqs | p50 >30s / 503 | p50 215ms, p95 740ms |
+| releases committed | ~0% (silent local aborts) | **100% (263/263)** |
+
+Note: probe "signup" traffic is invalid-credential POSTs that still run a
+full locked cycle (auth verify + reject) — p50 6.7s is queue depth behind
+44 simultaneous locked requests at ~180ms/cycle, not a regression. Phase 2
+group commit is what collapses that queue.
