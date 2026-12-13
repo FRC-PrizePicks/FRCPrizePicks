@@ -30,6 +30,9 @@ for (let i = 2; i < process.argv.length; i++) {
   if (a.startsWith('--')) args[a.slice(2)] = process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[++i] : true;
 }
 const BASE = String(args.base || 'http://localhost:3000').replace(/\/+$/, '');
+// Vercel deployment-protection bypass for preview URLs (--bypass or env)
+const BYPASS = args.bypass || process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '';
+const HDRS = BYPASS ? { 'x-vercel-protection-bypass': BYPASS } : {};
 const PLAYERS = +args.players || 44;
 const SECONDS = +args.seconds || 60;
 const RAMP = +args.ramp || 500;
@@ -57,7 +60,7 @@ async function call(label, method, path, body, token) {
   try {
     const r = await fetch(BASE + path, {
       method,
-      headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}),
+      headers: Object.assign({ 'Content-Type': 'application/json' }, HDRS, token ? { authorization: 'Bearer ' + token } : {}),
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30000),
     });
@@ -74,7 +77,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // ---------- auth ----------
 async function apiKey() {
   if (API_KEY) return API_KEY;
-  const t = await (await fetch(BASE + '/firebase-config.js')).text();
+  const t = await (await fetch(BASE + '/firebase-config.js', { headers: HDRS })).text();
   const m = t.match(/apiKey:\s*"([^"]+)"/);
   if (!m) throw new Error('could not read apiKey from /firebase-config.js — pass --api-key');
   return m[1];
@@ -90,7 +93,7 @@ async function signInToken(username, password, key) {
 }
 async function provision(i) {
   // pick an affordable robot from the public catalog, like a real signup
-  const pub = await (await fetch(BASE + '/api/public')).json();
+  const pub = await (await fetch(BASE + '/api/public', { headers: HDRS })).json();
   const priceOf = r => (pub.ranks.find(x => x.rank === r.rank) || {}).price || 1e9;
   const rb = pub.robots.filter(r => priceOf(r) <= 6000).sort((a, b) => priceOf(a) - priceOf(b))[0];
   const username = 'lt' + Date.now().toString(36) + i;
@@ -140,7 +143,7 @@ async function probeLoop(idx) {
 (async () => {
   // discover division if needed
   if (!PROBE && !DIVISION && !EVENT_ID) {
-    const pub = await (await fetch(BASE + '/api/public')).json();
+    const pub = await (await fetch(BASE + '/api/public', { headers: HDRS })).json();
     DIVISION = (pub.divisions || [])[0] || '';
   }
   console.log(`loadtest: base=${BASE} players=${PLAYERS} seconds=${SECONDS} mode=${PROBE ? 'probe' : SIGNUP ? 'signup' : 'token'}`);
