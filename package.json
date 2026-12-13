@@ -21,6 +21,7 @@
   },
   "homepage": "https://github.com/Bhanu-Vanukuri/FRCPrizePicks#readme",
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "firebase-admin": "13.10.0"
   }
 }
