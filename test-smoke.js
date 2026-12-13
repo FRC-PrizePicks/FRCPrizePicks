@@ -17,7 +17,10 @@ const getAt = p => keys(p).reduce((o, k) => (o == null ? o : o[k]), store);
 function setAt(p, v) {
   const ks = keys(p); let o = store;
   for (let i = 0; i < ks.length - 1; i++) { if (typeof o[ks[i]] !== 'object' || o[ks[i]] === null) o[ks[i]] = {}; o = o[ks[i]]; }
-  if (v === null || v === undefined) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = clone(v);
+  const k = ks[ks.length - 1];
+  // resolve ServerValue.increment({'.sv':{increment:n}}) against the current value
+  if (v && typeof v === 'object' && v['.sv'] && typeof v['.sv'].increment === 'number') v = (+o[k] || 0) + v['.sv'].increment;
+  if (v === null || v === undefined) delete o[k]; else o[k] = clone(v);
 }
 const makeRef = p => ({
   get: async () => ({ val: () => clone(getAt(p)), exists: () => getAt(p) !== undefined }),
@@ -139,8 +142,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
 
   // signups: alice + 17 test accounts = 18 entries -> 6 alliances in playoffs
   await call('POST', `/api/events/${eid}/signup`, { robotId: affordable[0].id }, alice);
-  const t1 = await call('POST', '/api/mod/test-accounts', { count: 17, division: su.json.division }, alice);
-  ok('test accounts created', t1.code === 200 && t1.json.created.length === 17, t1.json && t1.json.created.length);
+  const t1 = await call('POST', '/api/mod/test-accounts/create', { count: 17, division: su.json.division }, alice);
+  ok('test accounts created', t1.code === 200 && t1.json.created.length === 17 && !t1.json.failed, t1.json && t1.json.created.length);
+  const tNoMod = await call('POST', '/api/mod/test-accounts/create', { count: 1 }, bob);
+  ok('test account create non-mod -> 403', tNoMod.code === 403, tNoMod);
   // sign them up with a robot they actually own
   for (const acc of t1.json.created) {
     const us = await call('GET', '/api/users?q=' + acc.username, null, alice);
@@ -164,7 +169,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   ok('usernames index', store.usernames && Object.keys(store.usernames).length === 2 + 17, store.usernames && Object.keys(store.usernames).length);
 
   // delete a test account that is NOT in the live event (mid-event deletes are skipped)
-  const t2 = await call('POST', '/api/mod/test-accounts', { count: 1, division: su.json.division }, alice);
+  const t2 = await call('POST', '/api/mod/test-accounts/create', { count: 1, division: su.json.division }, alice);
   const del = await call('DELETE', '/api/mod/test-accounts', { username: t2.json.created[0].username }, alice);
   ok('del test account', del.code === 200 && del.json.deleted === 1, del.json);
 
@@ -270,6 +275,12 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
 
   // lock-free reads: with nothing due, repeated GETs must not touch the RTDB lock
   ok('meta/wrev persisted', typeof store.meta.wrev === 'number' && store.meta.wrev >= store.meta.rev, store.meta);
+  // urev rides in the same atomic root update as the profile writes — a
+  // separate bump could fail after profiles committed and strand readers on
+  // a stale /users snapshot
+  const urevUpd = rootUpdates.find(w => w['meta/urev'] !== undefined);
+  ok('urev bumped atomically with profile writes', !!urevUpd && urevUpd['meta/urev'] && urevUpd['meta/urev']['.sv'] && urevUpd['meta/urev']['.sv'].increment === 1, urevUpd && urevUpd['meta/urev']);
+  ok('urev persisted as number', typeof (store.meta || {}).urev === 'number' && store.meta.urev > 0, store.meta && store.meta.urev);
   await call('GET', '/api/me', null, alice); // settle (may need one locked tick)
   const before = lockTx;
   let allOk = true;
@@ -300,16 +311,17 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   const h2 = await call('GET', '/api/me', null, alice);
   ok('recovers after stall clears', h2.code === 200 && h2.json.username === 'Alice', h2.code);
 
-  // late writes: a request that times out while its profile read is stalled must
-  // not persist over a newer write when that read finally resumes
+  // late writes: a request that times out while its world read is stalled must
+  // not persist over a newer write when that read finally resumes. /users is
+  // revision-cached now, so stall /meta — loadWorld reads it on every request.
   const realRef = fakeRtdb.ref;
   let armed = true, release;
   const gate = new Promise(r => { release = r; });
   fakeRtdb.ref = p => {
     const r = realRef(p);
-    if (!armed || p !== 'users') return r;
-    armed = false; // stall only the first request's profile read
-    return Object.assign({}, r, { get: async () => { await gate; return r.get(); } });
+    if (!armed || p !== 'meta') return r;
+    armed = false; // stall only the first request's meta read
+    return Object.assign({}, r, { get: () => gate.then(() => r.get()) });
   };
   const startAt = Date.now() + 7200000;
   const late1 = await call('POST', '/api/mod/events', { name: 'Late A', division: su.json.division, type: 'district', startAt }, alice);
@@ -323,6 +335,30 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   ok('late request did not overwrite newer write', evNames.includes('Late B') && !evNames.includes('Late A'), evNames.filter(n => /^Late/.test(n)));
   const afterLate = await call('GET', '/api/me', null, alice);
   ok('instance healthy after late resume', afterLate.code === 200 && afterLate.json.username === 'Alice', afterLate.code);
+
+  // late world install: a request that times out on a LATE read of loadWorld
+  // (the post-load meta recheck) must not install its stale world over a newer
+  // committed write when it resumes. Caches are warm here, so the third meta
+  // read of the request is the final one — hanging it once exercises the fence.
+  const realRef4 = fakeRtdb.ref;
+  let metaN = 0, gateFinal = false, release4;
+  const gate4 = new Promise(r => { release4 = r; });
+  fakeRtdb.ref = p => {
+    const r = realRef4(p);
+    if (p !== 'meta') return r;
+    return Object.assign({}, r, { get: () => { metaN++; return (gateFinal && metaN === 3) ? gate4.then(() => r.get()) : r.get(); } });
+  };
+  gateFinal = true; metaN = 0;
+  const lf1 = await call('POST', '/api/mod/events', { name: 'LF A', division: su.json.division, type: 'district', startAt: Date.now() + 7200000 }, alice);
+  ok('stalled final meta read fails retryable', lf1.code === 503, lf1.code);
+  gateFinal = false;
+  const lf2 = await call('POST', '/api/mod/events', { name: 'LF B', division: su.json.division, type: 'district', startAt: Date.now() + 7200000 }, alice);
+  ok('write during stalled final read succeeds', lf2.code === 200, lf2.code);
+  release4(); // the timed-out request resumes now
+  await new Promise(r => setTimeout(r, 300));
+  fakeRtdb.ref = realRef4;
+  const lfNames = Object.values((game.getDb().events) || {}).map(e => e.name);
+  ok('late load did not install stale world', lfNames.includes('LF B') && !lfNames.includes('LF A'), lfNames.filter(n => /^LF/.test(n)));
 
   // token verification stall: a valid session must fail retryable (503), not
   // silently degrade to anonymous (200 null on /api/me, 401 on protected routes)
@@ -371,6 +407,48 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   ok('other signup unaffected', !!(store.usernames && store.usernames.dave));
   const suRetry = await call('POST', '/api/signup', { username: 'carol', password: 'secret1', cart: [affordable[0].id] });
   ok('username reusable after rollback', suRetry.code === 200 && suRetry.json.username === 'carol' && suRetry.json.isMod === false, suRetry.code);
+
+  // moderator revocation must be re-checked inside the lock: the unlocked plan
+  // phase can be followed by a revoke before purgeTestUsers runs
+  const purgeCode = uid => { try { return game.withDb(game.getDb(), () => { game.purgeTestUsers({ deletedUsers: [] }, [], uid); return 0; }); } catch (e) { return e.code || 500; } };
+  ok('purge re-checks mod inside lock (non-mod)', purgeCode(bob) === 403, purgeCode(bob));
+  ok('purge allows current mod', purgeCode(alice) === 0, purgeCode(alice));
+
+  // a huge numeric testNNN username must not send the name allocator into an
+  // infinite loop (16+ digits overflow float precision; ++seq stops changing)
+  store.usernames['test9999999999999999'] = 'ghost1';
+  store.usernames['test10000000000000000'] = 'ghost2';
+  const tBig = await call('POST', '/api/mod/test-accounts/create', { count: 2 }, alice);
+  ok('huge testNNN names dont wedge allocator', tBig.code === 200 && tBig.json.created.length === 2, tBig.code);
+  delete store.usernames['test9999999999999999'];
+  delete store.usernames['test10000000000000000'];
+
+  // a failed purchase write must not contaminate the revision-gated /users
+  // cache: normUser used to share the cached profile's arrays, so the added
+  // robot survived in cache while the token debit (a scalar) did not
+  await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 9000 }, alice);
+  const meNow = await call('GET', '/api/me', null, alice);
+  const ownedIds = new Set((meNow.json.inventory || []).map(r => r.id));
+  const shopRb = pub.json.robots.find(r => !ownedIds.has(r.id) && priceOf(r) <= meNow.json.tokens);
+  const realRef5 = fakeRtdb.ref;
+  let failUpdate = true;
+  fakeRtdb.ref = p => {
+    const r = realRef5(p);
+    if ((p || '') !== '') return r; // only the root-level persist update
+    return Object.assign({}, r, { update: async obj => { if (failUpdate) { failUpdate = false; throw new Error('rtdb down'); } return r.update(obj); } });
+  };
+  const tokBefore = meNow.json.tokens;
+  const buyFail = await call('POST', '/api/shop/buy', { robotId: shopRb.id }, alice);
+  ok('purchase write failure surfaces', buyFail.code >= 500, buyFail.code);
+  fakeRtdb.ref = realRef5;
+  // a DIFFERENT email forces a real profile write — same-value saves diff to
+  // nothing and would leave the contaminated cache untested
+  await call('POST', '/api/me/email', { email: 'alice@example.com' }, alice);
+  const profNow = (store.users || {})[alice] || {};
+  ok('unpaid robot not persisted by later profile write', !(profNow.inventory || []).includes(shopRb.id), profNow.inventory);
+  ok('profile write kept correct token balance', profNow.tokens === tokBefore, [profNow.tokens, tokBefore]);
+  const buyRetry = await call('POST', '/api/shop/buy', { robotId: shopRb.id }, alice);
+  ok('purchase retry succeeds after failed write', buyRetry.code === 200 && buyRetry.json.tokens === tokBefore - priceOf(shopRb), [buyRetry.code, buyRetry.json && buyRetry.json.tokens, tokBefore - priceOf(shopRb)]);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

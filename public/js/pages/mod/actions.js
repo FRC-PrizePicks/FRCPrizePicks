@@ -19,8 +19,8 @@ on('bots', async el => {
   reload();
 });
 on('mktest', async () => {
-  const r = await api('/api/mod/test-accounts', 'POST', { count: +$('#tn').value || 1, division: $('#td').value, robotId: $('#tr').value || undefined });
-  toast(r.created.length + ' test accounts created');
+  const r = await api('/api/mod/test-accounts/create', 'POST', { count: +$('#tn').value || 1, division: $('#td').value, robotId: $('#tr').value || undefined });
+  toast(r.created.length + ' test accounts created' + (r.failed ? ', ' + r.failed + ' failed' : ''));
   reload();
 });
 on('deltest', async el => { await api('/api/mod/test-accounts', 'DELETE', { username: el.dataset.u }); toast('Deleted'); reload(); });
