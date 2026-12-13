@@ -19,31 +19,37 @@ After this change:
 Servers cache `/cold` and only download it again when `/meta/crev` moves, so a
 normal locked turn reads and writes much less.
 
-## The migration runs by itself
+## The switch: COLD_SPLIT=1
 
-There is no separate migration command. The first locked write after this code
-is deployed (any action: a pick, a signup, a phase tick) sees history and
-finished events still inside `/gamestate`, moves them to `/cold`, and shrinks
-`/gamestate`, all in **one atomic multi-path update**. Either all of it lands or
-none of it does.
+The split is **off by default**. Without `COLD_SPLIT=1` in the environment the
+server keeps `/gamestate` whole, exactly as before, and writes nothing under
+`/cold`. This matters because preview deploys use the live database: a preview
+built from this branch will not touch the data layout.
 
-## Before you deploy: BACK UP FIRST
+When `COLD_SPLIT=1` is set, the first locked write after that (any action: a
+pick, a signup, a phase tick) sees history and finished events still inside
+`/gamestate`, moves them to `/cold`, and shrinks `/gamestate`, all in **one
+atomic multi-path update**. Either all of it lands or none of it does.
 
-Previews use the live database too, so this applies to a preview deploy as
-well as production.
+Once the database is split, it stays split even if the switch is removed
+later. Use the rollback below to undo it.
 
-1. Pick a moment with **no event running** (nobody mid-match).
-2. Firebase console > Realtime Database > Data tab > three dots menu >
+## Turning it on: BACK UP FIRST
+
+1. Deploy this code with the switch off and check the site works as normal.
+2. Pick a moment with **no event running** (nobody mid-match).
+3. Firebase console > Realtime Database > Data tab > three dots menu >
    **Export JSON**. Save the file somewhere safe and note the time.
-3. Optional, offline only: see what the split will do to that backup.
+4. Optional, offline only: see what the split will do to that backup.
 
    ```
    node scripts/split-preview.js path/to/export.json
    ```
 
    This reads the file only. It never connects to Firebase.
-4. Deploy. The first action anyone takes does the split.
-5. Check: in the console, `/cold/history` and `/cold/events` exist and
+5. Set `COLD_SPLIT=1` in Vercel for **Production only** (never Preview), then
+   redeploy production. The first action anyone takes does the split.
+6. Check: in the console, `/cold/history` and `/cold/events` exist and
    `/gamestate` is smaller. Open an old finished event and a player profile in
    the site: both should still show their history.
 
@@ -55,11 +61,11 @@ they are under `/cold`), and new history it writes goes back into `/gamestate`.
 
 Pick one:
 
-- **Restore the backup** from step 2 (Firebase console > Import JSON). Simple,
+- **Restore the backup** from step 3 (Firebase console > Import JSON). Simple,
   but anything that happened after the backup is lost.
-- **Fold `/cold` back in** with the rollback script. Do this right after the old
-  code is live again (if the new code is still deployed it will split again on
-  its next write):
+- **Fold `/cold` back in** with the rollback script. First remove `COLD_SPLIT`
+  from Vercel (or put the old code back) and redeploy, so nothing splits it
+  again, then run:
 
   ```
   # 1. take a fresh JSON export first

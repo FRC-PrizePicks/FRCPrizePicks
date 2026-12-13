@@ -63,7 +63,16 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock, se
   delete store.cold; store.meta.crev = 0;
   const preSize = store.gamestate.length;
   await sleep(350);
-  // first locked write migrates
+  // switch OFF (the default, e.g. a preview): writes leave the doc whole
+  delete process.env.COLD_SPLIT;
+  const nOff = stats.rootUpdates.length;
+  await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 1 }, alice);
+  const offDoc = doc();
+  ok('switch off: no split, history stays in /gamestate', Array.isArray(offDoc.history) && offDoc.history.length === 300 && !!offDoc.events['9001'], offDoc.history && offDoc.history.length);
+  ok('switch off: nothing written under /cold', !store.cold && !stats.rootUpdates.slice(nOff).some(u => Object.keys(u).some(k => k.startsWith('cold') || k === 'meta/crev')));
+  await sleep(350);
+  // switch ON: the first locked write migrates
+  process.env.COLD_SPLIT = '1';
   await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 1 }, alice);
   const hot = doc();
   ok('migration: finished events left /gamestate', !hot.events['9001'] && !hot.events['9002'] && !!hot.events[eid], Object.keys(hot.events));
@@ -94,6 +103,14 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock, se
   ok('delete cancelled event', del.code === 200, del);
   ok('its cold node is gone', !store.cold.events['9002'] && !!store.cold.events['9001'], Object.keys(store.cold.events));
   ok('crev bumped on cold change', store.meta.crev === 2, store.meta.crev);
+
+  // switch turned off again after the split: the database stays split
+  delete process.env.COLD_SPLIT;
+  await sleep(350);
+  await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 1 }, alice);
+  const still = doc();
+  ok('switch off after split: /gamestate stays hot only', still.history === undefined && !still.events['9001'], still.history && still.history.length);
+  ok('switch off after split: /cold left as is', JSON.parse(store.cold.history).length === 300 && !!store.cold.events['9001']);
 
   done();
 })().catch(e => { console.error('HARNESS ERROR', e); process.exit(1); });
