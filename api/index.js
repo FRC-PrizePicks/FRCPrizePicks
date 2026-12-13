@@ -37,6 +37,7 @@ module.exports = async (req, res) => {
     return http.json(res, 500, { error: 'Server error' });
   } catch (e) {
     await flushNotifies().catch(() => {});
+    if (process.env.PERF_LOG) console.log('PERF_ERR', JSON.stringify({ m: req.method, p: url.pathname, code: e instanceof http.HttpErr ? e.code : 500, why: e.why || null }));
     return http.fail(res, e);
   }
 };
