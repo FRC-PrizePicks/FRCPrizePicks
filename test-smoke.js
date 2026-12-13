@@ -134,8 +134,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   await call('POST', '/api/mod/grant', { username: 'bob_2' }, alice);
   const lt0 = lockTx;
   const g1 = await call('GET', '/api/mod/test-accounts', null, bob);
-  ok('granted mod can list test accounts', g1.code === 200, g1);
-  ok('mod GET bypasses read cache (takes lock)', lockTx > lt0, lockTx - lt0);
+  ok('granted mod can list test accounts', g1.code === 200 && Array.isArray(g1.json), g1);
+  ok('mod test-account list takes no lock', lockTx === lt0, lockTx - lt0);
   await call('POST', '/api/mod/grant', { username: 'bob_2', revoke: true }, alice);
   const g2 = await call('GET', '/api/mod/test-accounts', null, bob);
   ok('revoked mod gets 403', g2.code === 403, g2);
@@ -422,6 +422,14 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok', name
   ok('huge testNNN names dont wedge allocator', tBig.code === 200 && tBig.json.created.length === 2, tBig.code);
   delete store.usernames['test9999999999999999'];
   delete store.usernames['test10000000000000000'];
+
+  // team number 0 is a valid robot — the unlocked list must not drop it via a
+  // truthiness filter (the mod form accepts "0" and mkRobot stores it as 0)
+  const rb0 = await call('POST', '/api/mod/robots', { number: '0', rank: 'F' }, alice);
+  const t0 = await call('POST', '/api/mod/test-accounts/create', { count: 1, robotId: rb0.json.id }, alice);
+  const list0 = await call('GET', '/api/mod/test-accounts', null, alice);
+  const acc0 = (list0.json || []).find(x => x.username === t0.json.created[0].username);
+  ok('test-account list keeps team 0', !!acc0 && acc0.robots.includes(0), acc0);
 
   // a failed purchase write must not contaminate the revision-gated /users
   // cache: normUser used to share the cached profile's arrays, so the added
