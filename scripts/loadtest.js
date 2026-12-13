@@ -75,15 +75,17 @@ async function call(label, method, path, body, token) {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------- auth ----------
+const AUTH_URL = args['auth-url'] || 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword';
 async function apiKey() {
   if (API_KEY) return API_KEY;
+  if (args['auth-url']) return 'emu'; // the Auth emulator ignores the key
   const t = await (await fetch(BASE + '/firebase-config.js', { headers: HDRS })).text();
   const m = t.match(/apiKey:\s*"([^"]+)"/);
   if (!m) throw new Error('could not read apiKey from /firebase-config.js — pass --api-key');
   return m[1];
 }
 async function signInToken(username, password, key) {
-  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${key}`, {
+  const r = await fetch(`${AUTH_URL}?key=${key}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: username.toLowerCase() + '@fpp.invalid', password, returnSecureToken: true }),
   });
