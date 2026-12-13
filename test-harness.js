@@ -26,6 +26,7 @@ const makeRef = p => ({
   set: async v => setAt(p, v === undefined ? null : v),
   update: async obj => {
     if (p === '') {
+      if (stats.failRootUpdates > 0) { stats.failRootUpdates--; throw new Error('injected root update failure'); }
       stats.rootUpdates.push(clone(obj));
       const ks = Object.keys(obj); // real RTDB rejects overlapping paths in one multi-location update
       for (const a of ks) for (const b of ks) if (a !== b && b.startsWith(a + '/')) throw new Error('overlapping update paths: ' + a + ' / ' + b);

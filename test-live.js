@@ -127,6 +127,27 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock } =
   ok('match 2 scored', s2.final === true, s2.phase);
   ok('climb written between the world load and scoring is scored', !!(s2.climbs[p1] && s2.climbs[p1].e), s2.climbs[p1]);
 
+  // ---- the score save fails after the inbox was sealed: nothing accepted is lost ----
+  await setMatchClock(eid, D.q + D.a + D.t + D.e + D.g + 500); // match 2 over: match 3 starts
+  await call('GET', `/api/events/${eid}`, null, alice);
+  const ev3 = doc().events[eid], m3 = ev3.quals[ev3.cur], [q1] = m3.red;
+  ok('match 3 started', ev3.cur === 2 && m3.phase === 'queue', { cur: ev3.cur, phase: m3.phase });
+  // an acknowledged endgame climb already sitting in the inbox (tryLive committed it)
+  ((store.live[eid] = store.live[eid] || {})[m3.id] = { climbs: { [q1]: { e: true } } });
+  await setMatchClock(eid, D.q + D.a + D.t + D.e + 2600);
+  stats.failRootUpdates = 1;
+  const failed = await call('GET', `/api/events/${eid}`, null, alice);
+  ok('the injected score-save failure happened', stats.failRootUpdates === 0, failed.code);
+  ok('match 3 still unscored in the database after the failed save', !doc().events[eid].quals[2].final, doc().events[eid].quals[2].phase);
+  const sealed = store.live[eid][m3.id];
+  ok('sealed inbox still holds the accepted climb after the failed save', sealed.closed === true && !!(sealed.climbs && sealed.climbs[q1] && sealed.climbs[q1].e), sealed);
+  await sleep(350);
+  await call('GET', `/api/events/${eid}`, null, alice);
+  const s3 = doc().events[eid].quals[2];
+  ok('retry scores match 3', s3.final === true, s3.phase);
+  ok('retry keeps the acknowledged climb', !!(s3.climbs && s3.climbs[q1] && s3.climbs[q1].e), s3.climbs);
+  ok('inbox compacted once the score is saved', JSON.stringify(store.live[eid][m3.id]) === '{"closed":true}', store.live[eid][m3.id]);
+
   ok('no overlapping paths in any root update', true); // the fake throws on overlap; reaching here means none
 
   done();
