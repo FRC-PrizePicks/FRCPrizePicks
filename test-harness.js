@@ -39,6 +39,7 @@ const makeRef = p => ({
   transaction: async fn => {
     if (p === 'locks/gamestate') stats.lockTx++;
     if (p.startsWith('live/')) stats.trace.push('tx:' + p);
+    if (stats.txGate && stats.txGate[p]) await stats.txGate[p]; // a test can stall one node's transaction
     const out = fn(getAt(p) === undefined ? null : clone(getAt(p)));
     if (out === undefined) return { committed: false };
     setAt(p, out); return { committed: true };

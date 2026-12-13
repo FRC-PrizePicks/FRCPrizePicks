@@ -159,6 +159,21 @@ const locked = () => st.withState(() => ({ code: 200, obj: {} }), 'test'); // a 
   await locked();
   ok('a later locked turn compacts the inbox', JSON.stringify(store.live[eid][m3.id]) === '{"closed":true}', store.live[eid][m3.id]);
 
+  // ---- a request that timed out while an earlier /live step stalled never starts its staged pick ----
+  await setMatchClock(eid, D.q + D.a + D.t + D.e + D.g + 500); // match 3 over: match 4 starts
+  await call('GET', `/api/events/${eid}`, null, alice);
+  const ev4 = doc().events[eid], m4 = ev4.quals[ev4.cur], [r1, r2] = m4.red;
+  ok('match 4 started', ev4.cur === 3 && m4.phase === 'queue', { cur: ev4.cur, phase: m4.phase });
+  const lockedPick = (uid, strategy) => { const rq = { method: 'POST', url: `/api/events/${eid}/strategy`, headers: { authorization: 'Bearer ' + uid }, body: { strategy } };
+    return st.withState(ctx => { ctx.at = Date.now(); return game.handleApi(rq, {}, new URL(rq.url, 'http://x'), ctx); }, 'test').then(r => ({ code: r.code, json: r.obj }), e => ({ code: e.code || 500, json: { error: e.message } })); };
+  const ok1 = await lockedPick(r1, 'blended');
+  ok('baseline pick saved', ok1.code === 200 && store.live[eid][m4.id].strat[r1] === 'blended', ok1);
+  store.live[eid][m3.id] = { closed: true, climbs: { [q1]: { e: true } } }; // match 3's inbox, still waiting to be compacted
+  let release; stats.txGate = { ['live/' + eid + '/' + m3.id]: new Promise(r => { release = r; }) };
+  const stalled = await lockedPick(r1, 'scorer');
+  ok('a pick whose turn stalls on compaction times out', stalled.code === 503, stalled);
+  release(); await sleep(50); stats.txGate = null;
+  ok('the expired request never writes its staged pick', store.live[eid][m4.id].strat[r1] === 'blended', store.live[eid][m4.id]);
   ok('no overlapping paths in any root update', true); // the fake throws on overlap; reaching here means none
 
   done();
