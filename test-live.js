@@ -109,6 +109,9 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock } =
   lt = stats.lockTx;
   await call('POST', `/api/events/${eid}/strategy`, { uid: p2, strategy: 'blended' }, p1);
   ok('strategy pick for a teammate goes through the locked path', stats.lockTx > lt, stats.lockTx - lt);
+  ok('no write into a /live match node ever goes through a plain update (only transactions)',
+    !stats.rootUpdates.some(u => Object.keys(u).some(k => /^live\/[^/]+\/[^/]+(\/|$)/.test(k))),
+    stats.rootUpdates.flatMap(u => Object.keys(u).filter(k => k.startsWith('live/'))));
   // a climb that commits to /live AFTER the scoring request loaded the world,
   // but before scoring: the close transaction must still pick it up
   await setMatchClock(eid, D.q + D.a + D.t + D.e + 2600);

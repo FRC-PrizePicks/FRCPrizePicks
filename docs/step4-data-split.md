@@ -14,9 +14,10 @@ After this change:
 | `/gamestate` | robots, live and upcoming events, season, points, seq | every locked write that changes it |
 | `/cold/history` | the per-player match history (JSON string) | only when a match is scored |
 | `/cold/events/{id}` | one finished event, `complete` or `cancelled` (JSON string) | when an event finishes, or is edited/deleted after |
-| `/meta/crev` | bumped whenever anything under `/cold` changes | with the cold write |
+| `/meta/crev` | counter, bumped whenever anything under `/cold` changes | with the cold write |
+| `/meta/cgen` | random id written with every cold write; servers cache `/cold` by it | with the cold write |
 
-Servers cache `/cold` and only download it again when `/meta/crev` moves, so a
+Servers cache `/cold` and only download it again when `/meta/cgen` changes (a random id, so even importing an old backup can't make a server reuse a stale copy), so a
 normal locked turn reads and writes much less.
 
 ## The switch: COLD_SPLIT=1

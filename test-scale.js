@@ -112,6 +112,9 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock, se
   ok('switch off after split: /gamestate stays hot only', still.history === undefined && !still.events['9001'], still.history && still.history.length);
   ok('switch off after split: /cold left as is', JSON.parse(store.cold.history).length === 300 && !!store.cold.events['9001']);
 
+  // a backup export taken now (300 history rows), used for the restore test below
+  const exportA = JSON.parse(JSON.stringify({ gamestate: store.gamestate, cold: store.cold, meta: store.meta }));
+
   // partial rollback: old code appended 6 rows to /gamestate while /cold still
   // exists; the next write by this code must keep both sets
   const mixed = doc(); mixed.history = Array.from({ length: 6 }, (_, i) => ({ uid: alice, eid: '9001', mid: 'late' + i, kind: 'qual', res: 'W', mates: [], opps: [], season: 1, at: 1000 + i }));
@@ -126,13 +129,22 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock, se
   const { unsplitDoc } = require('./scripts/data-split');
   const crevBefore = store.meta.crev;
   const folded = unsplitDoc(store.gamestate, store.cold);
-  store.gamestate = folded.raw; delete store.cold; store.meta.crev = crevBefore + 1; store.meta.rev++; store.meta.wrev++;
+  store.gamestate = folded.raw; delete store.cold; store.meta.crev = crevBefore + 1; store.meta.cgen = 'unsplit-test'; store.meta.rev++; store.meta.wrev++;
   await sleep(350);
   process.env.COLD_SPLIT = '1';
   await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 1 }, alice);
   delete process.env.COLD_SPLIT;
   ok('re-split after a rollback uses a new crev, never a reused one', store.meta.crev === crevBefore + 2, [crevBefore, store.meta.crev]);
   ok('re-split keeps every history row', JSON.parse(store.cold.history).length === 306, JSON.parse(store.cold.history).length);
+
+  // restoring the OLDER export (folded offline), whose counters happen to match
+  // what this warm server has cached: only the restored rows may survive
+  const restored = unsplitDoc(exportA.gamestate, exportA.cold);
+  store.gamestate = restored.raw; delete store.cold;
+  store.meta = Object.assign({}, exportA.meta, { crev: store.meta.crev, cgen: 'restored-test', rev: store.meta.rev + 1, wrev: store.meta.wrev + 1 });
+  await sleep(350);
+  await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 1 }, alice);
+  ok('after restoring an older export, a warm server keeps only the restored history', (doc().history || []).length === 300 && !store.cold, [(doc().history || []).length, store.cold && JSON.parse(store.cold.history).length]);
 
   done();
 })().catch(e => { console.error('HARNESS ERROR', e); process.exit(1); });
