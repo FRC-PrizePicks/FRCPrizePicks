@@ -10,7 +10,7 @@ process.env.STATE_READ_TIMEOUT_MS = process.env.STATE_READ_TIMEOUT_MS || '2000';
 process.env.AUTH_VERIFY_TIMEOUT_MS = '500';
 
 const store = {};
-const stats = { lockTx: 0, gets: {}, rootUpdates: [] };
+const stats = { lockTx: 0, gets: {}, rootUpdates: [], trace: [] };
 const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
 const keys = p => p.split('/').filter(Boolean);
 const getAt = p => keys(p).reduce((o, k) => (o == null ? o : o[k]), store);
@@ -28,6 +28,7 @@ const makeRef = p => ({
     if (p === '') {
       if (stats.failRootUpdates > 0) { stats.failRootUpdates--; throw new Error('injected root update failure'); }
       stats.rootUpdates.push(clone(obj));
+      stats.trace.push('update');
       const ks = Object.keys(obj); // real RTDB rejects overlapping paths in one multi-location update
       for (const a of ks) for (const b of ks) if (a !== b && b.startsWith(a + '/')) throw new Error('overlapping update paths: ' + a + ' / ' + b);
     }
@@ -37,6 +38,7 @@ const makeRef = p => ({
   child: c => makeRef(p + '/' + c),
   transaction: async fn => {
     if (p === 'locks/gamestate') stats.lockTx++;
+    if (p.startsWith('live/')) stats.trace.push('tx:' + p);
     const out = fn(getAt(p) === undefined ? null : clone(getAt(p)));
     if (out === undefined) return { committed: false };
     setAt(p, out); return { committed: true };

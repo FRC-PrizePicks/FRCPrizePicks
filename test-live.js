@@ -6,6 +6,8 @@
 // touches a real database. Not part of the app.
 const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock } = require('./test-harness');
 
+const locked = () => st.withState(() => ({ code: 200, obj: {} }), 'test'); // a locked turn that does nothing but tick + persist
+
 (async () => {
   const pub = await call('GET', '/api/public');
   const climber = pub.json.robots.find(r => r.number === 2910); // B rank (6000 tokens), l3_climb
@@ -87,7 +89,10 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock } =
   ok('match scored after the grace', fm.final === true, fm.phase);
   ok('scored match carries both climbs', fm.climbs[alice] && fm.climbs[alice].a && fm.climbs[alice].e, fm.climbs[alice]);
   ok('scored match carries the strategy', fm.strat[alice] === 'scorer', fm.strat[alice]);
-  ok('/live keeps only a closed marker once scored', JSON.stringify(store.live[eid][mid]) === '{"closed":true}', store.live);
+  const sealed1 = store.live[eid][mid];
+  ok('the turn that scores keeps the sealed inbox', sealed1.closed === true && !!sealed1.climbs, sealed1);
+  await locked(); // any later locked turn compacts it
+  ok('/live keeps only a closed marker once the score is in the database', JSON.stringify(store.live[eid][mid]) === '{"closed":true}', store.live);
   const md = await call('GET', `/api/events/${eid}/match/${mid}`, null, alice);
   const mine = md.json && [...md.json.red, ...md.json.blue].find(x => x.uid === alice);
   ok('match details show the climbs', mine && mine.climb.a && mine.climb.e, mine && mine.climb);
@@ -142,11 +147,17 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock } =
   const sealed = store.live[eid][m3.id];
   ok('sealed inbox still holds the accepted climb after the failed save', sealed.closed === true && !!(sealed.climbs && sealed.climbs[q1] && sealed.climbs[q1].e), sealed);
   await sleep(350);
+  stats.trace = [];
   await call('GET', `/api/events/${eid}`, null, alice);
   const s3 = doc().events[eid].quals[2];
   ok('retry scores match 3', s3.final === true, s3.phase);
   ok('retry keeps the acknowledged climb', !!(s3.climbs && s3.climbs[q1] && s3.climbs[q1].e), s3.climbs);
-  ok('inbox compacted once the score is saved', JSON.stringify(store.live[eid][m3.id]) === '{"closed":true}', store.live[eid][m3.id]);
+  const lastUpd = stats.trace.lastIndexOf('update');
+  ok('the scoring turn writes nothing to /live after its update commits (no late step can turn it into a 503)',
+    lastUpd >= 0 && !stats.trace.slice(lastUpd + 1).some(x => x.startsWith('tx:live/')), stats.trace);
+  ok('inbox still sealed with the climb right after scoring', !!(store.live[eid][m3.id].climbs || {})[q1], store.live[eid][m3.id]);
+  await locked();
+  ok('a later locked turn compacts the inbox', JSON.stringify(store.live[eid][m3.id]) === '{"closed":true}', store.live[eid][m3.id]);
 
   ok('no overlapping paths in any root update', true); // the fake throws on overlap; reaching here means none
 
