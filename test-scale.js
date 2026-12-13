@@ -51,5 +51,49 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock, se
   await st.withState(async () => ({ code: 200, obj: {} }), 'waiter');
   ok('waiting request picks the lock up within ~100ms of it freeing', Date.now() - tw < 450, Date.now() - tw);
 
+  // ---- step 4: history + finished events live outside /gamestate ----
+  // Build a pre-split doc: a finished event, a cancelled one and some history
+  // sitting inside /gamestate, as the live database has them today.
+  const pre = doc(), liveEv = pre.events[eid];
+  const old = JSON.parse(JSON.stringify(liveEv)); old.id = '9001'; old.name = 'Old Event'; old.status = 'complete';
+  const can = JSON.parse(JSON.stringify(liveEv)); can.id = '9002'; can.name = 'Cancelled Event'; can.status = 'cancelled'; can.quals = null;
+  pre.events['9001'] = old; pre.events['9002'] = can;
+  pre.history = Array.from({ length: 300 }, (_, i) => ({ uid: alice, robotId: liveEv.entries[0].robotId, eid: '9001', mid: 'm' + i, kind: 'qual', res: 'W', mates: [], opps: [], season: 1, at: i }));
+  store.gamestate = JSON.stringify(pre); store.meta.rev++; store.meta.wrev++;
+  delete store.cold; store.meta.crev = 0;
+  const preSize = store.gamestate.length;
+  await sleep(350);
+  // first locked write migrates
+  await call('POST', '/api/mod/tokens', { username: 'Alice', amount: 1 }, alice);
+  const hot = doc();
+  ok('migration: finished events left /gamestate', !hot.events['9001'] && !hot.events['9002'] && !!hot.events[eid], Object.keys(hot.events));
+  ok('migration: history left /gamestate', hot.history === undefined, hot.history && hot.history.length);
+  ok('migration: cold parts written', store.cold && typeof store.cold.history === 'string' && JSON.parse(store.cold.history).length === 300 && typeof store.cold.events['9001'] === 'string', store.cold && Object.keys(store.cold));
+  ok('migration: one atomic update', stats.rootUpdates.some(u => u['gamestate'] !== undefined && u['cold/history'] !== undefined && u['cold/events/9001'] !== undefined && u['meta/crev'] === 1));
+  ok('hot doc is smaller', store.gamestate.length < preSize / 2, [store.gamestate.length, preSize]);
+  await sleep(350);
+  const oldView = await call('GET', '/api/events/9001', null, alice);
+  ok('finished event still readable (unlocked read)', oldView.code === 200 && oldView.json.name === 'Old Event' && oldView.json.status === 'complete', oldView.code);
+  const list = await call('GET', '/api/events?division=' + oldView.json.division, null, alice);
+  ok('event list still includes the finished event', list.json.some(e => e.id === '9001'), list.json.map(e => e.id));
+  const prof = await call('GET', '/api/users/Alice', null, alice);
+  ok('history still visible on the profile', prof.code === 200 && JSON.stringify(prof.json).includes('Old Event'), prof.code);
+
+  // a phase tick on the live event must not re-upload cold parts
+  const nUpd = stats.rootUpdates.length;
+  await setMatchClock(eid, D.q + D.a + D.t + 500); // teleop just ended
+  await call('GET', `/api/events/${eid}`, null, alice);
+  const tickUpd = stats.rootUpdates.slice(nUpd).find(u => u['gamestate'] !== undefined);
+  ok('phase tick writes the hot doc only', !!tickUpd && !Object.keys(tickUpd).some(k => k.startsWith('cold/')), tickUpd && Object.keys(tickUpd));
+  const coldGets = stats.gets.cold || 0;
+  await st.withState(async () => ({ code: 200, obj: {} }), 'warm');
+  ok('warm locked load skips the cold download', (stats.gets.cold || 0) === coldGets, (stats.gets.cold || 0) - coldGets);
+
+  // deleting an archived (cancelled) event removes its cold node
+  const del = await call('DELETE', '/api/mod/events/9002', null, alice);
+  ok('delete cancelled event', del.code === 200, del);
+  ok('its cold node is gone', !store.cold.events['9002'] && !!store.cold.events['9001'], Object.keys(store.cold.events));
+  ok('crev bumped on cold change', store.meta.crev === 2, store.meta.crev);
+
   done();
 })().catch(e => { console.error('HARNESS ERROR', e); process.exit(1); });
