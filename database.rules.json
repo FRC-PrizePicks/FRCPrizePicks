@@ -16,6 +16,7 @@
     "meta": { ".read": false, ".write": false },
     "usernames": { ".read": false, ".write": false },
     "presence": { ".read": false, ".write": false },
-    "locks": { ".read": false, ".write": false }
+    "locks": { ".read": false, ".write": false },
+    "live": { ".read": false, ".write": false }
   }
 }

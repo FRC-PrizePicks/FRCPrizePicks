@@ -8,6 +8,9 @@ const http = require('../lib/http');
 const { flushNotifies } = require('../lib/discord');
 
 module.exports = async (req, res) => {
+  // arrival time: live actions (climb's 2 s window) are judged by when they
+  // arrived, not by when they get past auth, cache loads or the lock
+  req.arrivedAt = Date.now();
   const url = new URL(req.url || '/', 'http://localhost');
   const p = url.pathname;
   try {
