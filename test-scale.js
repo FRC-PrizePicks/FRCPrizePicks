@@ -51,6 +51,26 @@ const { store, stats, st, game, call, ok, done, sleep, D, doc, setMatchClock, se
   await st.withState(async () => ({ code: 200, obj: {} }), 'waiter');
   ok('waiting request picks the lock up within ~100ms of it freeing', Date.now() - tw < 450, Date.now() - tw);
 
+  // lock-wait budget counts from when a request was queued: requests stacked on
+  // one instance must all give up together (~9 s), not one LOCK_WAIT after another
+  store.locks = { gamestate: { holder: 'someone-else', expires: Date.now() + 40000 } };
+  const ts = Date.now();
+  const stacked = await Promise.all(Array.from({ length: 4 }, () => st.withState(async () => ({ code: 200, obj: {} }), 'stacked').then(() => ({ code: 200, ms: Date.now() - ts }), e => ({ code: e.code, ms: Date.now() - ts }))));
+  ok('queued requests behind a busy lock all answer 503', stacked.every(r => r.code === 503), stacked);
+  ok('...together at the lock-wait limit, not one wait after another', Math.max(...stacked.map(r => r.ms)) < 11500, stacked.map(r => r.ms));
+  delete store.locks;
+
+  // requests whose budget expired while queued must not each pay a lock
+  // round trip: after the first waiter gives up, the rest issue NO transactions
+  store.locks = { gamestate: { holder: 'someone-else', expires: Date.now() + 40000 } };
+  let txAtFirst = null;
+  const first = st.withState(async () => ({ code: 200, obj: {} }), 'first').catch(() => { txAtFirst = stats.lockTx; });
+  const rest = Array.from({ length: 6 }, () => st.withState(async () => ({ code: 200, obj: {} }), 'expired').catch(e => e.code));
+  const codes = await Promise.all([first, ...rest]);
+  ok('expired waiters answer 503', codes.slice(1).every(c => c === 503), codes);
+  ok('...without issuing any lock transaction', txAtFirst != null && stats.lockTx === txAtFirst, [txAtFirst, stats.lockTx]);
+  delete store.locks;
+
   // ---- step 4: history + finished events live outside /gamestate ----
   // Build a pre-split doc: a finished event, a cancelled one and some history
   // sitting inside /gamestate, as the live database has them today.
