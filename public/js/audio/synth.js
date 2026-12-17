@@ -4,7 +4,7 @@ const KEY = 'fpp-sound';
 
 const FILES = {
   matchStart: 'frc-start-sound.mp3', // auto begins
-  autoEnd: 'frc-sonar.mp3',          // auto ends (the buzzer)
+  autoEnd: 'frc-end.mp3',            // auto ends (the buzzer)
   teleopStart: 'frc-resume.mp3',     // teleop begins
   endgame: 'frc-warning.mp3',        // endgame signal
   matchEnd: 'frc-end.mp3'            // match over
