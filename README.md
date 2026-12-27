@@ -93,7 +93,7 @@ Environment Variables) for Production, Preview and Development — there is no
 | `DISCORD_MENTION` | optional mention prefix, e.g. `@here` |
 | `SITE_URL` | public URL used for links inside Discord notifications |
 | `RANKED` | `1` opens ranked play. Set it for **Production only, after the ranked code is live there**, then redeploy. Previews share the live database, and older code would run a ranked match as a normal event |
-| `SPOTIFY_PLAYLIST_URL` | Spotify share link (playlist, album or track) for the music player in the top bar (unset = player hidden) |
+| `SPOTIFY_PLAYLIST_URL` | Spotify share link (playlist, album or track) for the music player, which players turn on from the top bar (unset = player hidden) |
 | `TBA_API_KEY` | The Blue Alliance API key for the mod robot-form team lookup (server-only; unset = lookup disabled) |
 
 For local overrides, create a gitignored `.env` / `.env.local` — but prefer

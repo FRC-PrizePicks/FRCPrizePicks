@@ -50,7 +50,6 @@ export function nav() {
   $('#sheet').innerHTML = m.tabs && moreOpen ? `<div class="more-sheet">${m.more.map(rail).join('')}${signOut}</div>` : '';
 
   $('#tok').innerHTML = S.me ? `<span class="balance" title="Tokens" aria-label="${S.me.tokens.toLocaleString()} tokens">${tokens(S.me.tokens)}</span>` : '';
-  $('#music-btn').innerHTML = icon('music');
   const snd = $('#sound');
   snd.hidden = !S.me;
   snd.innerHTML = icon(isMuted() ? 'mute' : 'volume');

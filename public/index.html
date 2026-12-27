@@ -35,7 +35,7 @@
       FPP <span>Fantasy</span>
     </a>
     <span class="sp"></span>
-    <button id="music-btn" class="sound-btn ghost" data-act="music" aria-controls="music" hidden></button>
+    <button id="music-btn" class="sound-btn ghost" data-act="music" aria-pressed="false" hidden></button>
     <button id="sound" class="sound-btn ghost" data-act="sound" aria-pressed="true" hidden></button>
     <span id="tok"></span>
   </header>
@@ -43,7 +43,8 @@
   <main id="app" tabindex="-1"></main>
   <nav id="tabbar" class="tabbar" aria-label="Main"></nav>
   <div id="sheet"></div>
-  <aside id="music" class="music" aria-label="Music" inert></aside>
+  <aside id="music" class="music" aria-label="Music" inert><button class="ghost sm" data-act="music-min">Minimize</button></aside>
+  <button id="music-show" class="music-show ghost sm" data-act="music-show" hidden>Show player</button>
 
   <script type="module" src="/js/main.js"></script>
   <script>
