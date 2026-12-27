@@ -2,11 +2,11 @@
 // S.page.pollAt, other pages poll on a counter), 100 ms countdowns and
 // climb-button unlock, match sounds.
 import { S } from '../core/state.js';
-import { api } from '../core/api.js';
 import { mmss, sNow } from '../core/format.js';
-import { nav } from '../ui/nav.js';
+import { refreshMe } from '../ui/nav.js';
 import { drawHome } from '../pages/home.js';
 import { tick as soundTick } from '../audio/match-sounds.js';
+import { isQueued } from './ranked-status.js';
 import { LIVE_STATUSES } from '../data/constants.js';
 
 let busy = false;
@@ -20,20 +20,24 @@ function fireEventPoll() {
 }
 
 setInterval(async () => {
-  if (busy || !S.me || document.hidden) return;
+  // a queued player keeps polling in a background tab, or matchmaking would see them as away
+  if (busy || !S.me || (document.hidden && !isQueued())) return;
   busy = true;
   try {
     if (S.page.name === 'event' && S.page.poll) {
       if (S.page.pollAt && Date.now() >= S.page.pollAt) await fireEventPoll();
+      if (isQueued() && (S.page.tick = (S.page.tick || 0) + 1) % 5 === 0) await refreshMe();
+    }
+    else if (S.page.name === 'ranked') {
+      if (S.page.load && (S.page.tick = (S.page.tick || 0) + 1) % 2 === 0) await S.page.load();
     }
     else if (S.page.name === 'home' && S.page.load && (S.page.tick = (S.page.tick || 0) + 1) % 3 === 0) {
       const before = JSON.stringify(S.page.data);
       await S.page.load();
       if (before !== JSON.stringify(S.page.data)) drawHome();
+      if (S.page.tick % 6 === 0) await refreshMe();
     } else if ((S.page.tick = (S.page.tick || 0) + 1) % 5 === 0) {
-      // presence ping, plus a refresh of the championship tab and token balance
-      const m = await api('/api/me');
-      if (m && (m.champ !== S.me.champ || m.tokens !== S.me.tokens)) { S.me = m; nav(); }
+      await refreshMe(); // presence ping, plus balance, championship tab and ranked status
     }
   } catch (e) { /* a missed poll is retried on the next tick */ } finally { busy = false; }
 }, 1000);
@@ -42,6 +46,7 @@ setInterval(() => {
   // the event page can pull a poll in between 1 s ticks (score-reveal window)
   if (!busy && S.me && !document.hidden && S.page.name === 'event' && S.page.pollAt && Date.now() >= S.page.pollAt) fireEventPoll().catch(() => {});
   document.querySelectorAll('.cd').forEach(el => { el.textContent = mmss(+el.dataset.end - sNow()); });
+  document.querySelectorAll('.cu').forEach(el => { el.textContent = mmss(sNow() - +el.dataset.start); });
   document.querySelectorAll('[data-open]').forEach(el => {
     if (el.dataset.locked) return;
     const ok = sNow() >= +el.dataset.open;

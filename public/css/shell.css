@@ -85,3 +85,9 @@ button.nav-link { background: transparent; width: 100%; justify-content: flex-st
 
 #app > .auth { max-width: 420px; }
 .hint { margin-top: var(--s1); }
+
+/* Spotify player. Closed means off screen, not display:none, so playback carries on. */
+.music { position: fixed; z-index: 35; right: var(--s4); bottom: var(--s4); width: min(352px, calc(100vw - 32px)); visibility: hidden; transform: translateX(120vw); }
+.music.open { visibility: visible; transform: none; }
+.music iframe { display: block; width: 100%; border: 0; border-radius: var(--r-modal); }
+@media (max-width: 899px) { .music { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--s3)); } }
