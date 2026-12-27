@@ -1,6 +1,7 @@
 'use strict';
 // Ranked queue, parties, Elo and coins; early-start votes; Spotify link parsing.
 // In-memory fake Firebase only: never touches a real database. Not part of the app.
+process.env.RANKED = '1';
 const { store, stats, st, call, ok, done, sleep, D, doc } = require('./test-harness');
 const R = require('./lib/ranked');
 const { spotifyEmbed } = require('./lib/music');
@@ -117,9 +118,40 @@ function rules() {
   await post('Eve', 'queue');
   ok('old match pruned from the doc', !doc().events[eid]);
 
+  // ---- cleanup with nothing but polling: no write, no match to form ----
+  await post('Eve', 'unqueue');
+  await edit(d => {
+    d.events['900'] = Object.assign({}, ev, { id: '900', status: 'complete', endedAt: Date.now() - 11 * 60000 });
+    d.ranked.parties['901'] = { id: '901', mode: '2v2', leader: testUid, members: [{ uid: testUid, robotId: bot }], invites: [], queuedAt: null };
+  });
+  store.presence[testUid] = Date.now() - 11 * 60000;
+  await sleep(3100); // the read cache re-reads presence every 3 s
+  await call('GET', '/api/me', null, U.Eve); await sleep(350); await call('GET', '/api/me', null, U.Eve);
+  ok('polling alone removes an expired match', !doc().events['900']);
+  ok('polling alone removes an abandoned party', !doc().ranked.parties['901']);
+  await sleep(350);
+  const lt2 = stats.lockTx;
+  await call('GET', '/api/me', null, U.Eve);
+  ok('and then stops asking for ticks', stats.lockTx === lt2, stats.lockTx - lt2);
+
+  // ---- switched off (previews, until production runs this code) ----
+  for (const n of ['Cam', 'Dee', 'Eve']) await post(n, 'queue');
+  await post('Ben', 'leave');
+  await edit(d => { d.ranked.parties['902'] = { id: '902', mode: '2v2', leader: U.Ben, members: [{ uid: U.Ben, robotId: bot }], invites: [], queuedAt: Date.now() }; });
+  const matches = () => Object.values(doc().events).filter(e => e.type === 'ranked').length;
+  delete process.env.RANKED;
+  const n1 = matches();
+  await st.withState(async () => ({}), 'test');
+  ok('off: a full queue does not create a match', matches() === n1);
+  ok('off: every action is refused', (await Promise.all(['queue', 'invite', 'respond'].map(a => post('Ann', a)))).every(r => r.code === 403));
+  ok('off: the client is told', (await call('GET', '/api/public')).json.ranked === false);
+  process.env.RANKED = '1';
+  for (const n of ['Ben', 'Cam', 'Dee', 'Eve']) await post(n, 'unqueue');
+  await post('Eve', 'queue');
+
   // ---- away players ----
   for (const n of ['Cam', 'Dee']) await post(n, 'queue');
-  await post('Ben', 'leave'); await post('Ben', 'queue');
+  await post('Ben', 'queue');
   const made = () => Object.values(doc().events).filter(e => e.type === 'ranked').length;
   await st.withState(async () => ({}), 'test');
   ok('4 solos match on the next tick', made() === 1, made());

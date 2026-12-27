@@ -22,7 +22,7 @@ function menu() {
     };
   }
   const main = [
-    link('home', 'Events', 'home', 'events'), link('ranked', 'Ranked', 'ranked', 'ranked'), link('shop', 'Shop', 'shop', 'shop'), link('players', 'Players', 'players', 'players'),
+    link('home', 'Events', 'home', 'events'), ...(S.pub && S.pub.ranked ? [link('ranked', 'Ranked', 'ranked', 'ranked')] : []), link('shop', 'Shop', 'shop', 'shop'), link('players', 'Players', 'players', 'players'),
     link('districts', 'Districts', 'districts', 'districts')
   ];
   if (S.me.champ) main.push(link('championship', 'Championship', 'championship', 'championship'));

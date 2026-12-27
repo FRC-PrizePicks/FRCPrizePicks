@@ -13,6 +13,8 @@ import { noteRanked } from '../live/ranked-status.js';
 const MODES = ['2v2', '3v3'];
 
 export async function rankedPage() {
+  if (!S.pub) S.pub = await api('/api/public');
+  if (!S.pub.ranked) { app(`${pageHead('Ranked')}<div class="empty">Ranked isn't open yet.</div>`, { enter: true }); return; }
   const page = S.page = { name: 'ranked', mode: '2v2', board: '2v2', robot: null, draft: '' };
   page.load = async () => show(await api('/api/ranked'), page);
   await page.load();
