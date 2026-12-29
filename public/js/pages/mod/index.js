@@ -14,7 +14,7 @@ export async function modPage(a, id) {
   if (!S.me.isMod) { app('<div class="card"><h2>Moderators only</h2></div>'); return; }
   S.pub = await api('/api/public');
   if (a === 'robot') return robotForm(id);
-  const evs = (await Promise.all(S.pub.divisions.map(d => api('/api/events?division=' + d)))).flat().sort((x, y) => y.startAt - x.startAt);
+  const evs = [...new Map((await Promise.all(S.pub.divisions.map(d => api('/api/events?division=' + d)))).flat().map(e => [e.id, e])).values()].sort((x, y) => y.startAt - x.startAt);
   S.page.tests = await api('/api/mod/test-accounts');
   S.page.confirmAll = false;
   const robots = S.pub.robots.slice().sort((x, y) => x.number - y.number);
