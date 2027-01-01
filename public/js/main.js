@@ -8,6 +8,7 @@ import './audio/synth.js';
 import './live/loop.js';
 import { nav } from './ui/nav.js';
 import { dismissBootLoader } from './ui/loader.js';
+import { drawMusic } from './ui/music.js';
 import { route } from './router.js';
 
 (async () => {
@@ -18,6 +19,6 @@ import { route } from './router.js';
     try { S.me = await api('/api/me'); } catch (e2) { S.meError = true; }
   }
   try { S.pub = await api('/api/public'); } catch (e) { /* the page that needs it reports the error */ }
-  nav();
+  nav(); drawMusic();
   try { await route(); } finally { dismissBootLoader(1000); } // a failing first page must never leave the loader up
 })();

@@ -3,7 +3,7 @@ import { S } from '../../core/state.js';
 import { esc } from '../../core/dom.js';
 import { api } from '../../core/api.js';
 import { on } from '../../core/actions.js';
-import { fr, rk, traitChip } from '../../core/format.js';
+import { fr, rk, tokens, traitChip } from '../../core/format.js';
 import { PHASE, STRATS } from '../../data/constants.js';
 import { icon } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
@@ -14,7 +14,7 @@ function allyCol(v, side, c) {
   const list = c[side];
   const label = c.alliances ? ' · ' + esc(aLabel(v, c.alliances[side === 'red' ? 0 : 1])) : '';
   return `<div class="ally ${side}"><h4><span class="side">${cap(side)} alliance${label}</span>${c.mine === side ? '<span class="yours">Your alliance</span>' : ''}</h4>
-    ${list.map(t => `<div class="tm ${t.uid === S.me.id ? 'me' : ''}"><div class="row"><a href="#/player/${esc(t.username)}"><b>${esc(t.username)}</b></a>${fr(t.username)}<i class="dot ${t.active ? 'on' : ''}" title="${t.active ? 'Online' : 'Away'}"></i><span class="sp"></span>${t.robot ? `<a href="#/robot/${t.robot.id}">#${t.robot.number}</a> ${rk(t.robot.rank)}` : ''}</div>
+    ${list.map(t => `<div class="tm ${t.uid === S.me.id ? 'me' : ''}"><div class="row"><a href="#/player/${esc(t.username)}"><b>${esc(t.username)}</b></a>${fr(t.username)}${c.elos ? `<span class="meta small">${c.elos[t.uid]}</span>` : ''}<i class="dot ${t.active ? 'on' : ''}" title="${t.active ? 'Online' : 'Away'}"></i><span class="sp"></span>${t.robot ? `<a href="#/robot/${t.robot.id}">#${t.robot.number}</a> ${rk(t.robot.rank)}` : ''}</div>
       ${t.robot ? `<div class="small mute">EPA ${t.robot.epa} · DP ${t.robot.dp} · cap ${t.robot.capacity}</div><div>${(t.robot.traits || []).map(traitChip).join('')}</div>` : ''}
       ${c.myStrategies && c.mine === side ? `<div class="small">Strategy: <b>${c.myStrategies[t.uid] ? STRATS[c.myStrategies[t.uid]][0] : '<span class="mute">not chosen (random)</span>'}</b></div>` : ''}</div>`).join('')}</div>`;
 }
@@ -25,9 +25,15 @@ export function resultBlock(c) {
     const x = r[side], rp = r.rp[side], b = rp.bonus;
     return `<div class="ally ${side} center"><div class="scorebig ${side}">${x.score}</div>${r.winner === side ? '<div class="win">Winner</div>' : r.winner === 'tie' ? (r.tiebreak === side ? '<div class="win">Tie · wins on a random draw</div>' : '<div class="mute">Tie</div>') : ''}
       <table class="small scorecalc mt"><tr><td>Total EPA</td><td class="num">${x.epa}</td></tr><tr><td>Opponent DP</td><td class="num">−${x.oppDP}</td></tr><tr><td>Your DP reductions</td><td class="num">+${x.reduction}</td></tr><tr><td>Net DP applied</td><td class="num">−${x.netDP}</td></tr><tr><td>Climb points</td><td class="num">+${x.climb}</td></tr><tr><td>Human player points</td><td class="num">+${x.human}</td></tr></table>
-      <div class="mt"><span class="chip gold">+${rp.rp} RP</span>${b.energized ? '<span class="chip ok">Energized</span>' : ''}${b.supercharged ? '<span class="chip ok">Supercharged</span>' : ''}${b.traversal ? '<span class="chip ok">Traversal</span>' : ''}</div></div>`;
+      ${r.ranked ? '' : `<div class="mt"><span class="chip gold">+${rp.rp} RP</span>${b.energized ? '<span class="chip ok">Energized</span>' : ''}${b.supercharged ? '<span class="chip ok">Supercharged</span>' : ''}${b.traversal ? '<span class="chip ok">Traversal</span>' : ''}</div>`}</div>`;
   };
   return `<div class="alliances mt">${col('red')}${col('blue')}</div>`;
+}
+
+// What a ranked match did to your rating.
+function eloLine(c) {
+  const r = c.result && c.result.ranked && c.result.ranked[S.me.id]; if (!r) return '';
+  return `<div class="center mt"><span class="chip ${r.delta > 0 ? 'ok' : ''}">${r.delta > 0 ? '+' : ''}${r.delta} Elo</span><span class="chip">Now ${r.elo}</span>${r.coins ? `<span class="chip gold">+${tokens(r.coins)}</span>` : ''}</div>`;
 }
 
 export function matchPanel(v) {
@@ -52,7 +58,7 @@ export function matchPanel(v) {
   const who = c.mine ? `<span class="chip mine-${c.mine}">You're ${c.mine}</span>` : '<span class="chip">Spectating</span>';
   return `<div class="card"><div class="match-head"><h2>${esc(c.label)}</h2><span class="sp"></span>${soundHint}${who}</div>
     <div class="phase">${PHASE[ph] || ph}</div>${running ? `<div class="timer cd" data-end="${c.end}">…</div><div class="pending">Score pending</div>` : ''}${ctl}
-    <div class="alliances mt">${allyCol(v, 'red', c)}${allyCol(v, 'blue', c)}</div>${over ? resultBlock(c) : ''}</div>`;
+    <div class="alliances mt">${allyCol(v, 'red', c)}${allyCol(v, 'blue', c)}</div>${over ? eloLine(c) + resultBlock(c) : ''}</div>`;
 }
 
 on('strat', async el => { await api(`/api/events/${S.page.id}/strategy`, 'POST', { strategy: el.dataset.s, uid: el.dataset.uid }); await S.page.poll(); });

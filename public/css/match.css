@@ -55,3 +55,6 @@ a.card.next, .card.next { display: flex; align-items: center; gap: var(--s4); fl
 .card.next .big { line-height: 1; }
 .climb .icon-svg { width: 28px; height: 28px; }
 .card.next { margin-bottom: var(--s8); }
+.sched .hs { color: var(--tier-s); font-weight: 700; }
+.high { display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap; margin-bottom: var(--s3); }
+.high .fig { font-family: var(--display); font-weight: 800; font-size: var(--fs-32); line-height: 1; color: var(--tier-s); }

@@ -26,8 +26,20 @@ export function signupPanel(v) {
     : `<p class="mute">${v.mine ? 'You qualified for this event.' : 'You didn\'t qualify for this event, but you can watch it and see the results.'}</p>`}</div>`;
 }
 
+// Early start: opens the event as soon as every real entrant has voted.
+function earlyPanel(v) {
+  const e = v.early; if (!e || !e.canVote) return '';
+  const missing = [];
+  if (v.entries.length < e.minTeams) missing.push(`${e.minTeams} entrants (${v.entries.length} so far)`);
+  if (e.real < e.minReal) missing.push(`${e.minReal} players who aren't test accounts`);
+  return `<div class="card"><div class="row"><h3>Start early</h3><span class="sp"></span><b>${e.votes.length}/${e.real} votes</b></div>
+    <p class="mute">The event starts right away once every player votes for it. Test accounts don't vote.${missing.length ? ' It also needs ' + missing.join(' and ') + '.' : ''}</p>
+    <button class="${e.voted ? 'ghost' : 'primary'}" data-act="votestart" data-vote="${e.voted ? '' : '1'}">${e.voted ? 'Take back my vote' : 'Vote to start early'}</button></div>`;
+}
+
 export function entrantsPanel(v) {
-  return `<div class="card"><h3>Entrants (${v.entries.length}/${v.maxTeams})</h3><div class="tscroll"><table><tr><th>Player</th><th>Robot</th><th>Rank</th></tr>${v.entries.map(u => { const t = v.teams[u]; return `<tr class="${u === S.me.id ? 'me' : ''}"><td>${tlink(v, u)}</td><td>${t.robot ? `<a href="#/robot/${t.robot.id}">Team ${t.robot.number}</a>` : ''}</td><td>${t.robot ? rk(t.robot.rank) : ''}</td></tr>`; }).join('') || '<tr><td class="mute">Nobody yet.</td></tr>'}</table></div></div>`;
+  const voted = new Set((v.early && v.early.votes) || []);
+  return `${earlyPanel(v)}<div class="card"><h3>Entrants (${v.entries.length}/${v.maxTeams})</h3><div class="tscroll"><table><tr><th>Player</th><th>Robot</th><th>Rank</th></tr>${v.entries.map(u => { const t = v.teams[u]; return `<tr class="${u === S.me.id ? 'me' : ''}"><td>${tlink(v, u)}${voted.has(u) ? ' <span class="chip ok">Voted to start</span>' : ''}</td><td>${t.robot ? `<a href="#/robot/${t.robot.id}">Team ${t.robot.number}</a>` : ''}</td><td>${t.robot ? rk(t.robot.rank) : ''}</td></tr>`; }).join('') || '<tr><td class="mute">Nobody yet.</td></tr>'}</table></div></div>`;
 }
 
 on('signpick', el => { S.page.sign = el.dataset.id; redraw(); });
@@ -37,4 +49,5 @@ on('signup', async () => {
   toast('Robot locked in for this event');
   S.page.key = ''; await S.page.poll();
 });
+on('votestart', async el => { await api(`/api/events/${S.page.v.id}/votestart`, 'POST', { vote: !!el.dataset.vote }); S.page.key = ''; await S.page.poll(); });
 on('withdraw', async () => { await api(`/api/events/${S.page.v.id}/signup`, 'DELETE'); S.page.key = ''; await S.page.poll(); });

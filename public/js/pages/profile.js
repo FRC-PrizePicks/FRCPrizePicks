@@ -19,6 +19,7 @@ export async function profilePage(name) {
 
   app(`${pageHead(`${esc(p.username)}${p.isMod ? ' <span class="chip">Moderator</span>' : ''}`, `${esc(p.division)} Division · joined ${new Date(p.joined).toLocaleDateString()}`, friendBtn)}
     <div class="strip">${stat(`${p.record.w}-${p.record.l}-${p.record.t}`, 'W-L-T record')}${stat(p.winPct + '%', 'Win %')}${stat(p.played, 'Matches played')}${stat(p.robots.length, 'Robots owned')}${stat(p.banners.length, 'Blue banners')}${stat(finals.length, 'Finalist awards')}${stat(p.points, 'District points')}</div>
+    ${S.pub && S.pub.ranked ? `<div class="strip mt">${Object.entries(p.ranked).map(([m, s]) => stat(s.elo, `${m} Elo · ${s.w}-${s.l}-${s.t}`)).join('')}</div>` : ''}
     <div class="strip mt">${top('Lost to the most', p.lostToMost)}${top('Won vs the most', p.wonVsMost)}${top('Won with the most', p.wonWithMost)}</div>
     <h2 class="section-title">Blue banners</h2><div class="card"><div class="shelf">${p.banners.length ? p.banners.map(b => banner(b)).join('') : '<span class="mute">No banners yet.</span>'}</div></div>
     <h2>Awards</h2><div class="card">${finals.length ? finals.map(a => `<span class="chip gold">${icon('championship')}Finalist · ${esc(a.eventName)} (${esc(a.game)})</span>`).join('') : '<span class="mute">No finalist awards yet.</span>'}</div>

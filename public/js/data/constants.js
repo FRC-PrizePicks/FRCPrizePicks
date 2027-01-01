@@ -28,7 +28,7 @@ export const STATUS = {
 };
 
 export const TYPES = {
-  district: 'District Event', dcmp: 'District Championship', conference: 'Conference', cmpfinals: 'Championship Finals'
+  district: 'District Event', dcmp: 'District Championship', conference: 'Conference', cmpfinals: 'Championship Finals', ranked: 'Ranked match'
 };
 
 export const PHASE = {

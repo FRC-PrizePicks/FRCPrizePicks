@@ -9,6 +9,7 @@ import { robotPage } from './pages/robot.js';
 import { profilePage, playersPage } from './pages/profile.js';
 import { districtsPage, championshipPage } from './pages/districts.js';
 import { rulesPage } from './pages/rules.js';
+import { rankedPage } from './pages/ranked.js';
 import { eventPage } from './pages/event/index.js';
 import { modPage } from './pages/mod/index.js';
 
@@ -36,6 +37,7 @@ export async function route() {
       case 'robot': return await robotPage(b);
       case 'player': return await profilePage(b);
       case 'players': return await playersPage();
+      case 'ranked': return await rankedPage();
       case 'districts': return await districtsPage(b);
       case 'championship': return await championshipPage();
       case 'rules': return await rulesPage();

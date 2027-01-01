@@ -24,14 +24,32 @@ export function myScheduleCard(v) {
     <div class="tscroll mt"><table class="sched"><tr><th>Match</th><th>Side</th><th>Teammates</th><th>Opponents</th><th>Result</th></tr>${rows}</table></div></div>`;
 }
 
+// Best alliance score of the finished qualification matches; ties share it.
+export function highScore(v) {
+  let score = 0, at = [];
+  for (const m of v.schedule || []) for (const side of ['red', 'blue']) {
+    const s = m[side + '_s'];
+    if (s == null || s < score || !s) continue;
+    if (s > score) { score = s; at = []; }
+    at.push({ m, side });
+  }
+  return at.length ? { score, at } : null;
+}
+function highLine(v) {
+  const h = highScore(v); if (!h) return '';
+  return `<div class="high"><span class="fig">${h.score}</span><span><b>Event high score</b>${h.at.map(({ m, side }) => `<br>${esc(m.label)} · <span class="side-${side}">${side}</span> · ${m[side].map(u => esc(tn(v, u))).join(', ')}`).join('')}</span></div>`;
+}
+export const highScoreCard = v => { const line = highLine(v); return line && `<div class="card">${line}</div>`; };
+
 export function scheduleCard(v) {
+  const top = (highScore(v) || {}).score;
   const me = S.me.id;
   const nm = (l, off, sur) => l.map((u, i) => `<span style="${u === me ? 'font-weight:600;color:var(--accent)' : ''}">${esc(tn(v, u))}${(S.me.friends || []).includes(tn(v, u)) ? icon('star', 'fr-star') : ''}${sur && sur[off + i] ? '*' : ''}</span>`).join(', ');
   const rows = v.schedule.map(m => {
     const clickable = m.winner && !m.auto;
-    return `<tr class="${m.red.includes(me) || m.blue.includes(me) ? 'me' : ''} ${clickable ? 'clk' : ''}" ${clickable ? `data-act="matchd" data-m="${m.id}"` : ''}><td>${esc(m.label.replace('Qual ', ''))}</td><td class="r">${nm(m.red, 0, m.sur)}</td><td class="b">${nm(m.blue, 3, m.sur)}</td><td>${m.winner ? `<span class="${m.winner === 'red' ? 'win' : ''}">${m.red_s}</span>–<span class="${m.winner === 'blue' ? 'win' : ''}">${m.blue_s}</span>` : m.phase === 'pending' ? '' : '<span class="chip live">Live</span>'}</td></tr>`;
+    return `<tr class="${m.red.includes(me) || m.blue.includes(me) ? 'me' : ''} ${clickable ? 'clk' : ''}" ${clickable ? `data-act="matchd" data-m="${m.id}"` : ''}><td>${esc(m.label.replace('Qual ', ''))}</td><td class="r">${nm(m.red, 0, m.sur)}</td><td class="b">${nm(m.blue, 3, m.sur)}</td><td>${m.winner ? `<span class="${m.winner === 'red' ? 'win' : ''} ${m.red_s === top ? 'hs' : ''}">${m.red_s}</span>–<span class="${m.winner === 'blue' ? 'win' : ''} ${m.blue_s === top ? 'hs' : ''}">${m.blue_s}</span>` : m.phase === 'pending' ? '' : '<span class="chip live">Live</span>'}</td></tr>`;
   }).join('');
-  return `<div class="card"><h3>Qualification schedule</h3><div class="tscroll" style="max-height:420px;overflow:auto"><table class="sched"><tr><th>#</th><th>Red</th><th>Blue</th><th>Score</th></tr>${rows}</table></div><div class="small meta mt">* surrogate (doesn't count toward rankings) · star marks a friend · select a finished match for its scoring breakdown</div></div>`;
+  return `<div class="card"><h3>Qualification schedule</h3>${highLine(v)}<div class="tscroll" style="max-height:420px;overflow:auto"><table class="sched"><tr><th>#</th><th>Red</th><th>Blue</th><th>Score</th></tr>${rows}</table></div><div class="small meta mt">* surrogate (doesn't count toward rankings) · star marks a friend · select a finished match for its scoring breakdown</div></div>`;
 }
 
 export function rankingsCard(v, withPick) {

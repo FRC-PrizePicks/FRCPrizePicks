@@ -10,7 +10,7 @@ import { refreshMe } from '../../ui/nav.js';
 import { observe } from '../../audio/match-sounds.js';
 import { signupPanel, entrantsPanel } from './signup.js';
 import { matchPanel } from './match.js';
-import { myScheduleCard, scheduleCard, rankingsCard } from './schedule.js';
+import { myScheduleCard, scheduleCard, rankingsCard, highScoreCard } from './schedule.js';
 import { selectionPanel, alliancesCard } from './selection.js';
 import { playoffPanel } from './playoffs.js';
 import { resultCard } from './result.js';
@@ -53,6 +53,7 @@ function schedulePoll(v) {
 
 function drawEvent() {
   const v = S.page.v, live = LIVE_STATUSES.includes(v.status);
+  if (v.type === 'ranked') return drawRanked(v);
   const enter = S.page.first; S.page.first = false;
   const status = `<span class="chip ${live ? 'live' : ''}">${live ? 'Live · ' : ''}${esc(STATUS[v.status] || v.status)}</span>`;
   const head = pageHead(esc(v.name), `${esc(TYPES[v.type] || v.type)} · ${esc(v.division)} · ${v.entries.length}/${v.maxTeams} teams · ${v.status === 'scheduled' ? 'starts' : 'started'} ${fmt(v.startAt)}`, status);
@@ -60,8 +61,16 @@ function drawEvent() {
   if (v.status === 'scheduled') body = signupPanel(v) + entrantsPanel(v);
   else if (v.status === 'cancelled') body = '<div class="card"><h3>Event cancelled</h3><p class="mute">At least 6 players are needed to run an event.</p></div>';
   else if (v.status === 'quals') body = matchPanel(v) + myScheduleCard(v) + `<div class="split even">${rankingsCard(v)}${scheduleCard(v)}</div>`;
-  else if (v.status === 'wait') body = `<div class="card center"><h2>Qualifications complete</h2><div class="mute">Alliance selection begins in</div><div class="timer cd" data-end="${v.waitUntil}">…</div></div>${rankingsCard(v)}`;
+  else if (v.status === 'wait') body = `<div class="card center"><h2>Qualifications complete</h2><div class="mute">Alliance selection begins in</div><div class="timer cd" data-end="${v.waitUntil}">…</div></div>${highScoreCard(v)}${rankingsCard(v)}`;
   else if (v.status === 'selection') body = selectionPanel(v);
   else body = (v.status === 'complete' ? resultCard(v) : '') + (v.playoffs ? playoffPanel(v) : '') + (v.selection ? alliancesCard(v) : '') + rankingsCard(v) + (v.schedule ? scheduleCard(v) : '');
   app(head + body, { enter });
+}
+
+function drawRanked(v) {
+  const live = !v.current.result;
+  const enter = S.page.first; S.page.first = false;
+  const status = `<span class="chip ${live ? 'live' : ''}">${live ? 'Live' : 'Complete'}</span>`;
+  const again = v.mine && v.current.result ? '<a class="btn primary" href="#/ranked">Play again</a>' : '';
+  app(pageHead(esc(v.name), 'Average Elo: red ' + v.current.avg.red + ' · blue ' + v.current.avg.blue, status + again) + matchPanel(v), { enter });
 }

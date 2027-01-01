@@ -13,6 +13,7 @@ free tiers — no Cloud Functions, Firestore, or billing required.
   dispatches all `/api/*` routes.
 - `lib/` — shared server code (not routable): `firebase.js` (Admin SDK init),
   `state.js` (RTDB lock + load/tick/persist), `game.js` (game logic + routes),
+  `ranked.js` (ranked 2v2/3v3: parties, matchmaking, Elo), `music.js`,
   `discord.js`, `http.js`, `userio.js`, `validate.js`.
 - Database: **Firebase Realtime Database**, accessed only from server code via
   the Admin SDK. The browser never writes to RTDB.
@@ -36,11 +37,19 @@ free tiers — no Cloud Functions, Firestore, or billing required.
 - Discord webhook calls are **awaited** (3s timeout) before the response is
   sent, because serverless instances can freeze as soon as a response ends.
 
+- **Ranked matches** are one-match events of type `ranked`, so they run on the
+  same live engine as event matches. They are created by the tick when a queue
+  can form two teams, hidden from event lists and history, and deleted 10
+  minutes after they end. Ratings live on the profile (`/users/{uid}/ranked`);
+  parties and the queue live in the game doc under `ranked.parties`.
+- **Early start:** an event starts once every non-test entrant has voted, with
+  at least 2 of them and 6 entrants in total (`earlyStart` in `lib/game.js`).
+
 ## RTDB layout
 
 ```
-/gamestate            JSON string: { robots, events, season, seasons, points, history, seq, testSeq }
-/users/{uid}          { username, email, division, tokens, inventory[], friends[], awards[], joined, mod, test, discord, createdAt }
+/gamestate            JSON string: { robots, events, season, seasons, points, history, seq, testSeq, ranked }
+/users/{uid}          { username, email, division, tokens, inventory[], friends[], awards[], joined, mod, test, discord, ranked, createdAt }
 /usernames/{lower}    uid  (uniqueness index — server-only)
 /presence/{uid}       last-seen ms timestamp
 /locks/gamestate      { holder, expires }  (mutex)
@@ -83,6 +92,8 @@ Environment Variables) for Production, Preview and Development — there is no
 | `DISCORD_WEBHOOK_URL` | Discord webhook for event/match notifications (unset = off) |
 | `DISCORD_MENTION` | optional mention prefix, e.g. `@here` |
 | `SITE_URL` | public URL used for links inside Discord notifications |
+| `RANKED` | `1` opens ranked play. Set it for **Production only, after the ranked code is live there**, then redeploy. Previews share the live database, and older code would run a ranked match as a normal event |
+| `SPOTIFY_PLAYLIST_URL` | Spotify share link (playlist, album or track) for the music player, which players turn on from the top bar (unset = player hidden) |
 | `TBA_API_KEY` | The Blue Alliance API key for the mod robot-form team lookup (server-only; unset = lookup disabled) |
 
 For local overrides, create a gitignored `.env` / `.env.local` — but prefer
@@ -114,6 +125,8 @@ verifying changes without any Firebase project:
 ```sh
 node test-smoke.js
 ```
+
+`node test-ranked.js` covers ranked play and early-start votes the same way.
 
 ## Accounts & security
 
